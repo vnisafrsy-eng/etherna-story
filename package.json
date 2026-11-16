@@ -1,0 +1,17 @@
+{
+  "name": "etherna-story-fullstack",
+  "version": "1.0.0",
+  "description": "Fullstack project with React, Vite, TailwindCSS, Express.js, and MySQL",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:frontend": "npm run dev --prefix frontend",
+    "dev:backend": "npm run dev --prefix backend",
+    "install:all": "npm install && npm install --prefix frontend && npm install --prefix backend",
+    "build:frontend": "npm run build --prefix frontend",
+    "start:backend": "npm run start --prefix backend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
+  }
+}
