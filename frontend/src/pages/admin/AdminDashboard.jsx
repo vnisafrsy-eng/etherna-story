@@ -1,0 +1,987 @@
+import { useState, useMemo } from 'react';
+import {
+  CalendarClock,
+  Clock,
+  Wallet,
+  Package,
+  ArrowLeft,
+  Link as LinkIcon,
+  Check,
+  LogOut,
+  Lock,
+  Download,
+  Printer,
+  Calendar,
+  ExternalLink,
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import {
+  TIME_SLOTS,
+  addDaysDateString,
+  formatIndonesianDate,
+  formatSlotRange,
+  getTodayDateString,
+} from '../../utils/bookingUtils';
+import { useBooking } from '../../context/BookingContext';
+
+export default function AdminDashboard({ onBackToCustomer }) {
+  const { user, teamUsers, changeUserRole, logout } = useAuth();
+  const {
+    orders,
+    packages,
+    blockedSlotsByDate,
+    markOrderCompleted,
+    toggleBlockedSlot,
+    openScheduleRange,
+    updatePackagePrice,
+  } = useBooking();
+
+  // 4 menu navigasi sesuai spesifikasi
+  const [activeMenu, setActiveMenu] = useState('jadwal'); // 'jadwal' | 'slot' | 'laporan' | 'paket'
+  const today = useMemo(() => getTodayDateString(), []);
+
+  // Tampilan 1: Jadwal Foto Hari Ini
+  const [selectedScheduleDate, setSelectedScheduleDate] = useState(today);
+  const [driveDrafts, setDriveDrafts] = useState({});
+
+  // Tampilan 2: Atur Jam Buka Studio
+  const [slotDate, setSlotDate] = useState(today);
+  const [rangeFrom, setRangeFrom] = useState(today);
+  const [rangeTo, setRangeTo] = useState(addDaysDateString(today, 6));
+  const [autoOpenNotice, setAutoOpenNotice] = useState('');
+
+  // Tampilan 3: Laporan Pemasukan Studio
+  const [reportPeriod, setReportPeriod] = useState('bulan-ini'); // 'bulan-ini' | 'tanggal'
+  const [reportDateFilter, setReportDateFilter] = useState(today);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+
+  // Tampilan 4: Paket Foto & Akun Tim
+  const [priceDrafts, setPriceDrafts] = useState({});
+  const [savedPriceId, setSavedPriceId] = useState('');
+
+  const menuItems = [
+    { id: 'jadwal', label: 'Jadwal Foto Hari Ini', icon: CalendarClock },
+    { id: 'slot', label: 'Atur Jam Buka Studio', icon: Clock },
+    { id: 'laporan', label: 'Laporan Pemasukan', icon: Wallet },
+    { id: 'paket', label: 'Paket & Akun Tim', icon: Package },
+  ];
+
+  // Filter & urutkan antrean pemotretan hari-H dari pagi ke malam
+  const dailyQueue = useMemo(() => {
+    return orders
+      .filter(
+        (o) =>
+          o.date === selectedScheduleDate &&
+          o.status !== 'cancelled' &&
+          (o.status === 'confirmed' || o.status === 'completed')
+      )
+      .sort((a, b) => (a.slotIds?.[0] ?? 99) - (b.slotIds?.[0] ?? 99));
+  }, [orders, selectedScheduleDate]);
+
+  const dailySummary = useMemo(() => {
+    const totalSesi = dailyQueue.length;
+    const totalJam = dailyQueue.reduce((sum, o) => sum + (o.totalHours || 0), 0);
+    const selesaiCount = dailyQueue.filter((o) => o.status === 'completed').length;
+    const menungguCount = dailyQueue.filter((o) => o.status === 'confirmed').length;
+    return { totalSesi, totalJam, selesaiCount, menungguCount };
+  }, [dailyQueue]);
+
+  // Data Laporan Pemasukan
+  const reportOrders = useMemo(() => {
+    const active = orders.filter((o) => o.status !== 'cancelled');
+    if (reportPeriod === 'tanggal') {
+      return active.filter((o) => o.date === reportDateFilter);
+    }
+    return active;
+  }, [orders, reportPeriod, reportDateFilter]);
+
+  const paidOrders = useMemo(
+    () =>
+      reportOrders.filter(
+        (o) => o.status === 'confirmed' || o.status === 'completed'
+      ),
+    [reportOrders]
+  );
+
+  const unpaidOrders = useMemo(
+    () =>
+      reportOrders.filter(
+        (o) => o.status === 'unpaid' || o.status === 'expired'
+      ),
+    [reportOrders]
+  );
+
+  const totalRevenue = paidOrders.reduce((sum, o) => sum + (o.totalPrice || 0), 0);
+  const totalPaidHours = paidOrders.reduce(
+    (sum, o) => sum + (o.totalHours || 0),
+    0
+  );
+
+  const handleMarkDone = (order) => {
+    const linkValue = driveDrafts[order.id] ?? order.driveLink ?? '';
+    markOrderCompleted(order.id, linkValue);
+  };
+
+  const handleAutoOpenSchedule = () => {
+    const days = openScheduleRange(rangeFrom, rangeTo);
+    setAutoOpenNotice(
+      `Berhasil membuka 16 pilihan jam (08.00 - 24.00 WIB) untuk ${days} hari tanpa mengubah jadwal yang sudah dipesan.`
+    );
+    setTimeout(() => setAutoOpenNotice(''), 4000);
+  };
+
+  const handleDownloadCsv = () => {
+    const headers = [
+      'Kode Pesanan',
+      'Nama Pelanggan',
+      'Paket',
+      'Durasi (Jam)',
+      'Tanggal Foto',
+      'Waktu Bayar',
+      'Metode Pembayaran',
+      'Jumlah Masuk (Rp)',
+      'Status',
+    ];
+    const rows = paidOrders.map((o) => [
+      o.id,
+      o.customerName,
+      o.packageName,
+      o.totalHours,
+      o.date,
+      o.paidAt || '-',
+      o.paymentMethod || 'QRIS',
+      o.totalPrice,
+      'Lunas',
+    ]);
+    const csvContent = [headers, ...rows]
+      .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `laporan-pemasukan-etherna-${today}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setShowExportMenu(false);
+  };
+
+  const handleSavePackagePrice = (pkg) => {
+    const rawVal = priceDrafts[pkg.id] ?? pkg.pricePerHour;
+    updatePackagePrice(pkg.id, rawVal);
+    setSavedPriceId(pkg.id);
+    setTimeout(() => setSavedPriceId(''), 2000);
+  };
+
+  const dateTabs = useMemo(() => {
+    return Array.from({ length: 7 }, (_, i) => addDaysDateString(today, i));
+  }, [today]);
+
+  const activeMenuTitle =
+    menuItems.find((m) => m.id === activeMenu)?.label || 'Panel Studio';
+
+  return (
+    <div className="min-h-screen bg-[#FAF6F0] flex flex-col lg:flex-row font-sans text-[#261A12]">
+      {/* SIDEBAR KIRI 240px (#4A3222) */}
+      <aside className="bg-[#4A3222] text-[#FFFFFF] w-full lg:w-[240px] shrink-0 flex flex-col justify-between no-print">
+        <div>
+          {/* Nama Studio + Lencana Panel Studio */}
+          <div className="px-6 py-6 border-b border-white/15 space-y-2">
+            <span className="font-serif text-2xl font-bold tracking-tight block leading-none">
+              Etherna Story
+            </span>
+            <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded bg-[#B67E3B] text-[#261A12]">
+              Panel Studio
+            </span>
+          </div>
+
+          {/* 4 Menu Navigasi */}
+          <nav className="py-4 space-y-1">
+            {menuItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeMenu === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveMenu(item.id)}
+                  className={`w-full flex items-center gap-3 px-5 py-3 text-sm transition-colors text-left border-l-4 ${
+                    isActive
+                      ? 'bg-[#5D402D] border-[#B67E3B] text-[#FFFFFF] font-semibold'
+                      : 'border-transparent text-white/80 hover:bg-white/10 hover:text-[#FFFFFF] font-medium'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bagian Bawah Sidebar: Profil User + Tombol Keluar */}
+        <div className="p-5 border-t border-white/15 space-y-3">
+          <div className="space-y-0.5">
+            <p className="text-xs font-semibold text-[#FFFFFF] truncate">
+              {user?.name || 'Uda Admin'} / {user?.role || 'Fotografer'}
+            </p>
+            <p className="text-[11px] text-white/70 truncate">
+              {user?.email || 'uda@ethernastory.id'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              onBackToCustomer();
+            }}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-white/25 text-xs font-semibold text-[#FFFFFF] hover:bg-white/10 transition-colors"
+          >
+            <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
+            Keluar
+          </button>
+        </div>
+      </aside>
+
+      {/* KANAN: TOP HEADER + KONTEN UTAMA */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Header */}
+        <header className="bg-[#FFFFFF] border-b border-[#E4D7C8] px-6 lg:px-10 h-16 flex items-center justify-between gap-4 no-print">
+          <div className="flex items-center gap-3 text-sm">
+            <span className="text-[#6E5A4C]">Workspace Studio</span>
+            <span className="text-[#E4D7C8]">/</span>
+            <span className="font-semibold text-[#261A12]">{activeMenuTitle}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onBackToCustomer}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E4D7C8] bg-[#FFFFFF] hover:bg-[#FAF6F0] text-xs font-semibold text-[#261A12] transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Lihat Tampilan Pelanggan
+          </button>
+        </header>
+
+        {/* Konten Halaman (Desktop 1440x900 lega & tenang) */}
+        <main className="flex-1 p-6 lg:p-10 max-w-6xl w-full space-y-8">
+          {/* =========================================================
+              TAMPILAN 1: JADWAL FOTO HARI INI & PENYELESAIAN SESI HARI-H
+          ========================================================= */}
+          {activeMenu === 'jadwal' && (
+            <div className="space-y-8">
+              {/* Judul Halaman + Pemilih Tanggal Sederhana */}
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div className="space-y-1">
+                  <h1 className="font-serif text-3xl font-bold text-[#261A12]">
+                    Jadwal Pemotretan Hari Ini
+                  </h1>
+                  <p className="text-sm text-[#6E5A4C]">
+                    Daftar antrean klien dari pagi ke malam. Tempel link Google Drive setelah sesi foto selesai.
+                  </p>
+                </div>
+
+                <label className="inline-flex items-center gap-2.5 bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg px-4 py-2.5 text-sm">
+                  <Calendar className="w-4 h-4 text-[#4A3222]" />
+                  <span className="font-medium text-[#261A12]">
+                    {formatIndonesianDate(selectedScheduleDate)}
+                  </span>
+                  <input
+                    type="date"
+                    aria-label="Pilih tanggal jadwal pemotretan"
+                    value={selectedScheduleDate}
+                    onChange={(e) => {
+                      if (e.target.value) setSelectedScheduleDate(e.target.value);
+                    }}
+                    className="text-xs text-[#6E5A4C] border-l border-[#E4D7C8] pl-2.5 focus:outline-none bg-transparent cursor-pointer"
+                  />
+                </label>
+              </div>
+
+              {/* 3 Kartu Ringkasan Atas */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-1.5">
+                  <p className="text-xs font-medium text-[#6E5A4C]">
+                    Jadwal Foto Hari Ini
+                  </p>
+                  <p className="font-serif text-3xl font-bold text-[#261A12] tabular-nums">
+                    {dailySummary.totalSesi} Sesi ({dailySummary.totalJam} Jam)
+                  </p>
+                </div>
+
+                <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-1.5">
+                  <p className="text-xs font-medium text-[#6E5A4C]">
+                    Sudah Selesai Difoto
+                  </p>
+                  <p className="font-serif text-3xl font-bold text-[#4A3222] tabular-nums">
+                    {dailySummary.selesaiCount} Sesi
+                  </p>
+                </div>
+
+                <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-1.5">
+                  <p className="text-xs font-medium text-[#6E5A4C]">
+                    Menunggu Giliran Foto
+                  </p>
+                  <p className="font-serif text-3xl font-bold text-[#B67E3B] tabular-nums">
+                    {dailySummary.menungguCount} Sesi
+                  </p>
+                </div>
+              </div>
+
+              {/* Daftar Kartu Antrean Pemotretan Hari-H */}
+              <div className="space-y-4">
+                {dailyQueue.length === 0 ? (
+                  <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-10 text-center space-y-2">
+                    <p className="font-serif text-lg font-bold text-[#261A12]">
+                      Belum ada jadwal foto di tanggal ini
+                    </p>
+                    <p className="text-sm text-[#6E5A4C]">
+                      Pilih tanggal lain di kanan atas untuk melihat antrean sesi.
+                    </p>
+                  </div>
+                ) : (
+                  dailyQueue.map((order) => {
+                    const isCompleted = order.status === 'completed';
+                    const shortPackage = order.packageName.includes('Wisuda')
+                      ? 'Paket Wisuda'
+                      : order.packageName.includes('Sidang')
+                        ? 'Paket Sidang'
+                        : order.packageName;
+                    const inputVal =
+                      driveDrafts[order.id] !== undefined
+                        ? driveDrafts[order.id]
+                        : order.driveLink || '';
+
+                    return (
+                      <div
+                        key={order.id}
+                        className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
+                      >
+                        {/* Kiri: Kotak waktu besar + Nama Klien + Catatan */}
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0">
+                          <div className="bg-[#FAF6F0] border border-[#E4D7C8] rounded-lg px-4 py-3 text-center shrink-0 min-w-[175px]">
+                            <p className="text-base font-bold text-[#261A12] tabular-nums">
+                              {formatSlotRange(order.slotIds)} WIB
+                            </p>
+                            <p className="text-xs font-medium text-[#6E5A4C] mt-0.5 tabular-nums">
+                              ({order.totalHours} Jam)
+                            </p>
+                          </div>
+
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <h2 className="text-base font-bold text-[#261A12]">
+                                {order.customerName} ({shortPackage})
+                              </h2>
+                              {isCompleted ? (
+                                <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded bg-[#B67E3B]/15 text-[#7C501B] border border-[#B67E3B]/40">
+                                  Selesai &amp; Foto Terkirim
+                                </span>
+                              ) : (
+                                <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded bg-[#4A3222]/10 text-[#4A3222] border border-[#4A3222]/25">
+                                  Siap Foto
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="text-sm text-[#6E5A4C]">
+                              Catatan klien:{' '}
+                              <span className="text-[#261A12]">
+                                {order.notes || 'Tidak ada catatan khusus'}
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Kanan: Area Aksi Fotografer */}
+                        {isCompleted ? (
+                          <div className="flex flex-wrap items-center gap-3 shrink-0">
+                            <a
+                              href={order.driveLink || 'https://drive.google.com'}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-semibold text-[#4A3222]"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              Lihat Link Drive
+                            </a>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 lg:w-[480px] shrink-0">
+                            <div className="relative flex-1">
+                              <LinkIcon className="w-4 h-4 text-[#6E5A4C] absolute left-3 top-1/2 -translate-y-1/2" />
+                              <input
+                                type="url"
+                                value={inputVal}
+                                onChange={(e) =>
+                                  setDriveDrafts((prev) => ({
+                                    ...prev,
+                                    [order.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Tempel link Google Drive hasil foto di sini..."
+                                className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none text-xs sm:text-sm text-[#261A12]"
+                              />
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => handleMarkDone(order)}
+                              className="px-4 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap flex items-center justify-center gap-1.5"
+                            >
+                              <span>Tandai Sesi Foto Selesai</span>
+                              <Check className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* =========================================================
+              TAMPILAN 2: ATUR JAM BUKA STUDIO (MANAJEMEN 16 SLOT HARIAN)
+          ========================================================= */}
+          {activeMenu === 'slot' && (
+            <div className="space-y-8">
+              <div className="space-y-1">
+                <h1 className="font-serif text-3xl font-bold text-[#261A12]">
+                  Atur Ketersediaan Jam Foto
+                </h1>
+                <p className="text-sm text-[#6E5A4C]">
+                  Kelola 16 pilihan jam studio per hari. Jam yang sudah dipesan pelanggan otomatis terkunci.
+                </p>
+              </div>
+
+              {/* Panel Kontrol Atas */}
+              <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-4">
+                <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                  <div className="flex flex-wrap items-end gap-4">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-[#261A12]">
+                        Dari Tanggal
+                      </label>
+                      <input
+                        type="date"
+                        value={rangeFrom}
+                        onChange={(e) => setRangeFrom(e.target.value)}
+                        className="rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] px-3 py-2 text-sm text-[#261A12] focus:border-[#4A3222] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-[#261A12]">
+                        Sampai Tanggal
+                      </label>
+                      <input
+                        type="date"
+                        value={rangeTo}
+                        onChange={(e) => setRangeTo(e.target.value)}
+                        className="rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] px-3 py-2 text-sm text-[#261A12] focus:border-[#4A3222] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleAutoOpenSchedule}
+                    className="px-5 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold transition-colors shrink-0"
+                  >
+                    Buka Jadwal Otomatis (08.00 - 24.00 WIB)
+                  </button>
+                </div>
+
+                <p className="text-xs text-[#6E5A4C]">
+                  Otomatis membuat 16 pilihan jam (1 jam per sesi) tanpa menimpa jadwal yang sudah dipesan.
+                </p>
+
+                {autoOpenNotice && (
+                  <div className="rounded-lg border border-[#4A3222]/30 bg-[#F5ECE1] px-4 py-2.5 text-xs font-medium text-[#4A3222]">
+                    {autoOpenNotice}
+                  </div>
+                )}
+              </div>
+
+              {/* Pemilih Tanggal + Grid 16 Kotak Jam (4x4) */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  {dateTabs.map((d) => {
+                    const isSelected = slotDate === d;
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => setSlotDate(d)}
+                        className={`px-4 py-2 rounded-lg border text-xs font-semibold whitespace-nowrap transition-colors ${
+                          isSelected
+                            ? 'bg-[#4A3222] border-[#4A3222] text-[#FFFFFF]'
+                            : 'bg-[#FFFFFF] border-[#E4D7C8] text-[#261A12] hover:border-[#4A3222]'
+                        }`}
+                      >
+                        {d === today ? 'Hari Ini' : formatIndonesianDate(d).split(',')[0]}{' '}
+                        ({d.slice(8)}/{d.slice(5, 7)})
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-5">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-bold text-[#261A12]">
+                      Daftar 16 Jam Studio — {formatIndonesianDate(slotDate)}
+                    </h2>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    {TIME_SLOTS.map((slot) => {
+                      const bookedOrder = orders.find(
+                        (o) =>
+                          o.date === slotDate &&
+                          o.status !== 'cancelled' &&
+                          o.slotIds.includes(slot.id)
+                      );
+                      const isBlocked = (
+                        blockedSlotsByDate[slotDate] || []
+                      ).includes(slot.id);
+
+                      // 1. Kotak Sudah Dipesan Klien (#F5ECE1, terkunci)
+                      if (bookedOrder) {
+                        return (
+                          <div
+                            key={slot.id}
+                            className="p-4 rounded-lg border border-[#D4BEAA] bg-[#F5ECE1] flex flex-col justify-between gap-3"
+                          >
+                            <div className="space-y-1">
+                              <p className="text-sm font-bold text-[#261A12] tabular-nums">
+                                {slot.label}
+                              </p>
+                              <p className="text-xs font-semibold text-[#4A3222] truncate">
+                                Dipesan: {bookedOrder.customerName}
+                              </p>
+                            </div>
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#4A3222]">
+                              <Lock className="w-3 h-3" />
+                              Terkunci
+                            </span>
+                          </div>
+                        );
+                      }
+
+                      // 2. Kotak Ditutup Admin (#EFE6DA)
+                      if (isBlocked) {
+                        return (
+                          <div
+                            key={slot.id}
+                            className="p-4 rounded-lg border border-[#E4D7C8] bg-[#EFE6DA] flex flex-col justify-between gap-3"
+                          >
+                            <div className="space-y-1">
+                              <p className="text-sm font-semibold text-[#6E5A4C] tabular-nums">
+                                {slot.label}
+                              </p>
+                              <p className="text-xs font-medium text-[#6E5A4C]">
+                                Istirahat / Tutup
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => toggleBlockedSlot(slotDate, slot.id)}
+                              className="self-start px-3 py-1 rounded border border-[#E4D7C8] bg-[#FFFFFF] hover:border-[#4A3222] text-xs font-semibold text-[#261A12]"
+                            >
+                              Buka Kembali
+                            </button>
+                          </div>
+                        );
+                      }
+
+                      // 3. Kotak Tersedia (Putih)
+                      return (
+                        <div
+                          key={slot.id}
+                          className="p-4 rounded-lg border border-[#E4D7C8] bg-[#FFFFFF] flex flex-col justify-between gap-3"
+                        >
+                          <div className="space-y-1">
+                            <p className="text-sm font-bold text-[#261A12] tabular-nums">
+                              {slot.label}
+                            </p>
+                            <p className="text-xs font-medium text-[#4A3222]">
+                              Tersedia
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleBlockedSlot(slotDate, slot.id)}
+                            className="self-start px-3 py-1 rounded bg-[#EFE6DA] hover:bg-[#E4D7C8] text-xs font-medium text-[#6E5A4C]"
+                          >
+                            Tutup Jam Ini
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =========================================================
+              TAMPILAN 3: LAPORAN PEMASUKAN STUDIO
+          ========================================================= */}
+          {activeMenu === 'laporan' && (
+            <div className="space-y-8">
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div className="space-y-1">
+                  <h1 className="font-serif text-3xl font-bold text-[#261A12]">
+                    Catatan Uang Masuk &amp; Laporan
+                  </h1>
+                  <p className="text-sm text-[#6E5A4C]">
+                    Rekap pembayaran lunas dari QRIS dan transfer bank pelanggan.
+                  </p>
+                </div>
+
+                {/* Filter Periode & Tombol Unduh Laporan */}
+                <div className="flex flex-wrap items-center gap-2.5 no-print">
+                  <button
+                    type="button"
+                    onClick={() => setReportPeriod('bulan-ini')}
+                    className={`px-3.5 py-2 rounded-lg border text-xs font-semibold ${
+                      reportPeriod === 'bulan-ini'
+                        ? 'bg-[#4A3222] border-[#4A3222] text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] border-[#E4D7C8] text-[#261A12]'
+                    }`}
+                  >
+                    Bulan Ini
+                  </button>
+
+                  <div
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs ${
+                      reportPeriod === 'tanggal'
+                        ? 'border-[#4A3222] bg-[#FFFFFF]'
+                        : 'border-[#E4D7C8] bg-[#FFFFFF]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setReportPeriod('tanggal')}
+                      className="font-semibold text-[#261A12]"
+                    >
+                      Pilih Tanggal:
+                    </button>
+                    <input
+                      type="date"
+                      value={reportDateFilter}
+                      onChange={(e) => {
+                        setReportDateFilter(e.target.value);
+                        setReportPeriod('tanggal');
+                      }}
+                      className="text-xs text-[#6E5A4C] focus:outline-none bg-transparent"
+                    />
+                  </div>
+
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setShowExportMenu((prev) => !prev)}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#E4D7C8] bg-[#FFFFFF] hover:bg-[#FAF6F0] text-xs font-semibold text-[#261A12]"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Unduh Laporan (Excel / PDF)
+                    </button>
+
+                    {showExportMenu && (
+                      <div className="absolute right-0 mt-1.5 w-48 bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg py-1 z-20">
+                        <button
+                          type="button"
+                          onClick={handleDownloadCsv}
+                          className="w-full text-left px-4 py-2 text-xs font-medium text-[#261A12] hover:bg-[#FAF6F0] flex items-center gap-2"
+                        >
+                          <Download className="w-3.5 h-3.5 text-[#4A3222]" />
+                          Unduh Excel (.csv)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowExportMenu(false);
+                            window.print();
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs font-medium text-[#261A12] hover:bg-[#FAF6F0] flex items-center gap-2"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-[#6E5A4C]" />
+                          Cetak / Simpan PDF
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* 3 Kartu Angka Keuangan */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-1.5">
+                  <p className="text-xs font-medium text-[#6E5A4C]">
+                    Total Uang Masuk (Lunas)
+                  </p>
+                  <p className="font-serif text-3xl font-bold text-[#4A3222] tabular-nums">
+                    Rp {totalRevenue.toLocaleString('id-ID')}
+                  </p>
+                </div>
+
+                <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-1.5">
+                  <p className="text-xs font-medium text-[#6E5A4C]">
+                    Total Sesi Terbayar
+                  </p>
+                  <p className="font-serif text-3xl font-bold text-[#261A12] tabular-nums">
+                    {paidOrders.length} Sesi ({totalPaidHours} Jam)
+                  </p>
+                </div>
+
+                <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-1.5">
+                  <p className="text-xs font-medium text-[#6E5A4C]">
+                    Pesanan Belum Dibayar
+                  </p>
+                  <p className="font-serif text-3xl font-bold text-[#B67E3B] tabular-nums">
+                    {unpaidOrders.length} Pesanan
+                  </p>
+                </div>
+              </div>
+
+              {/* Tabel Catatan Pembayaran Masuk */}
+              <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg overflow-hidden">
+                <div className="px-6 py-4 border-b border-[#E4D7C8]">
+                  <h2 className="text-base font-bold text-[#261A12]">
+                    Catatan Pembayaran Masuk
+                  </h2>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-[#FAF6F0] border-b border-[#E4D7C8] text-xs text-[#6E5A4C]">
+                      <tr>
+                        <th className="py-3.5 px-5 font-semibold">Kode Pesanan</th>
+                        <th className="py-3.5 px-5 font-semibold">Nama Pelanggan</th>
+                        <th className="py-3.5 px-5 font-semibold">Paket &amp; Durasi</th>
+                        <th className="py-3.5 px-5 font-semibold">Tanggal Bayar</th>
+                        <th className="py-3.5 px-5 font-semibold">Metode</th>
+                        <th className="py-3.5 px-5 font-semibold text-right">
+                          Jumlah Masuk
+                        </th>
+                        <th className="py-3.5 px-5 font-semibold text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E4D7C8]">
+                      {paidOrders.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={7}
+                            className="py-8 text-center text-sm text-[#6E5A4C]"
+                          >
+                            Belum ada transaksi lunas pada periode yang dipilih.
+                          </td>
+                        </tr>
+                      ) : (
+                        paidOrders.map((order) => (
+                          <tr key={order.id} className="hover:bg-[#FAF6F0]">
+                            <td className="py-4 px-5 font-semibold text-[#261A12] tabular-nums whitespace-nowrap">
+                              {order.id}
+                            </td>
+                            <td className="py-4 px-5 text-[#261A12]">
+                              {order.customerName}
+                            </td>
+                            <td className="py-4 px-5 text-[#6E5A4C]">
+                              {order.packageName} ({order.totalHours} Jam)
+                            </td>
+                            <td className="py-4 px-5 text-[#6E5A4C] whitespace-nowrap">
+                              {order.paidAt || formatIndonesianDate(order.date)}
+                            </td>
+                            <td className="py-4 px-5 text-[#261A12]">
+                              {order.paymentMethod || 'QRIS'}
+                            </td>
+                            <td className="py-4 px-5 text-right font-semibold text-[#261A12] tabular-nums whitespace-nowrap">
+                              Rp {order.totalPrice.toLocaleString('id-ID')}
+                            </td>
+                            <td className="py-4 px-5 text-right">
+                              <span className="inline-block text-xs font-semibold px-2.5 py-0.5 rounded bg-[#F5ECE1] text-[#4A3222] border border-[#D4BEAA]">
+                                Lunas
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =========================================================
+              TAMPILAN 4: PAKET FOTO & AKUN TIM
+          ========================================================= */}
+          {activeMenu === 'paket' && (
+            <div className="space-y-10">
+              {/* Bagian Atas: Pengaturan Tarif Paket */}
+              <section className="space-y-5">
+                <div className="space-y-1">
+                  <h1 className="font-serif text-3xl font-bold text-[#261A12]">
+                    Paket Foto &amp; Akun Tim
+                  </h1>
+                  <p className="text-sm text-[#6E5A4C]">
+                    Atur tarif per jam untuk pemesanan baru dan kelola peran akun studio.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {packages.map((pkg) => {
+                    const currentVal =
+                      priceDrafts[pkg.id] !== undefined
+                        ? priceDrafts[pkg.id]
+                        : pkg.pricePerHour;
+
+                    return (
+                      <div
+                        key={pkg.id}
+                        className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-4"
+                      >
+                        <div className="space-y-1">
+                          <h2 className="font-serif text-xl font-bold text-[#261A12]">
+                            {pkg.name.split(' (')[0]}
+                          </h2>
+                          <p className="text-xs text-[#6E5A4C] leading-relaxed">
+                            {pkg.shortDesc}
+                          </p>
+                        </div>
+
+                        <div className="space-y-2 pt-2">
+                          <label
+                            htmlFor={`price-${pkg.id}`}
+                            className="block text-xs font-semibold text-[#261A12]"
+                          >
+                            Harga per Jam (Rupiah)
+                          </label>
+                          <div className="flex flex-col sm:flex-row gap-2.5">
+                            <div className="relative flex-1">
+                              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#6E5A4C]">
+                                Rp
+                              </span>
+                              <input
+                                id={`price-${pkg.id}`}
+                                type="number"
+                                min={0}
+                                step={10000}
+                                value={currentVal}
+                                onChange={(e) =>
+                                  setPriceDrafts((prev) => ({
+                                    ...prev,
+                                    [pkg.id]: e.target.value,
+                                  }))
+                                }
+                                className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none text-sm font-bold text-[#261A12] tabular-nums"
+                              />
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => handleSavePackagePrice(pkg)}
+                              className="px-4 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-xs font-semibold transition-colors whitespace-nowrap"
+                            >
+                              {savedPriceId === pkg.id
+                                ? 'Harga Tersimpan ✓'
+                                : 'Simpan Perubahan Harga'}
+                            </button>
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-[#6E5A4C] pt-1 border-t border-[#E4D7C8]">
+                          Harga pesanan lama pelanggan tidak akan ikut berubah.
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Bagian Bawah: Daftar Akun */}
+              <section className="space-y-4">
+                <h2 className="font-serif text-2xl font-bold text-[#261A12]">
+                  Daftar Akun
+                </h2>
+
+                <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="bg-[#FAF6F0] border-b border-[#E4D7C8] text-xs text-[#6E5A4C]">
+                        <tr>
+                          <th className="py-3.5 px-5 font-semibold">Nama</th>
+                          <th className="py-3.5 px-5 font-semibold">Email</th>
+                          <th className="py-3.5 px-5 font-semibold">No. WhatsApp</th>
+                          <th className="py-3.5 px-5 font-semibold">Peran Saat Ini</th>
+                          <th className="py-3.5 px-5 font-semibold text-right">
+                            Ubah Peran
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#E4D7C8]">
+                        {teamUsers.map((account) => {
+                          const normalizedRole =
+                            account.role === 'Customer'
+                              ? 'Pelanggan'
+                              : account.role || 'Pelanggan';
+                          return (
+                            <tr key={account.id} className="hover:bg-[#FAF6F0]">
+                              <td className="py-4 px-5 font-semibold text-[#261A12]">
+                                {account.name}
+                              </td>
+                              <td className="py-4 px-5 text-[#6E5A4C]">
+                                {account.email}
+                              </td>
+                              <td className="py-4 px-5 text-[#6E5A4C] tabular-nums">
+                                {account.phone || '-'}
+                              </td>
+                              <td className="py-4 px-5">
+                                <span
+                                  className={`inline-block text-xs font-semibold px-2.5 py-0.5 rounded ${
+                                    normalizedRole === 'Admin'
+                                      ? 'bg-[#4A3222]/10 text-[#4A3222]'
+                                      : normalizedRole === 'Fotografer'
+                                        ? 'bg-[#B67E3B]/15 text-[#7C501B]'
+                                        : 'bg-[#EFE6DA] text-[#6E5A4C]'
+                                  }`}
+                                >
+                                  {normalizedRole}
+                                </span>
+                              </td>
+                              <td className="py-4 px-5 text-right">
+                                <select
+                                  aria-label={`Ubah peran untuk ${account.name}`}
+                                  value={normalizedRole}
+                                  onChange={(e) =>
+                                    changeUserRole(account.id, e.target.value)
+                                  }
+                                  className="rounded-lg border border-[#E4D7C8] bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-[#261A12] focus:border-[#4A3222] focus:outline-none"
+                                >
+                                  <option value="Pelanggan">Pelanggan</option>
+                                  <option value="Admin">Admin</option>
+                                  <option value="Fotografer">Fotografer</option>
+                                </select>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </section>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
