@@ -38,21 +38,39 @@ export default function PilihJadwal({
   const selectedPackage =
     packages.find((p) => p.id === selectedPackageId) || null;
 
+  // Cek apakah tanggal atau jam pada slot tersebut sudah berlalu
+  const isSlotPassed = (dateStr, slot) => {
+    if (dateStr < today) return true;
+    if (dateStr > today) return false;
+
+    const currentHour = new Date().getHours();
+    const slotStartHour =
+      slot.startHour !== undefined
+        ? Number(slot.startHour)
+        : Number(String(slot.label).split('.')[0]);
+
+    return slotStartHour <= currentHour;
+  };
+
   const handleDateChange = (nextDate) => {
+    if (!nextDate || nextDate < today) {
+      setErrorMsg('Tidak dapat memilih tanggal yang sudah berlalu.');
+      return;
+    }
     setSelectedDate(nextDate);
     setSelectedSlots([]);
     setErrorMsg('');
   };
 
-  const handleToggleSlot = (slotId) => {
+  const handleToggleSlot = (slot) => {
     setErrorMsg('');
-    const occupancy = getSlotOccupancy(selectedDate, slotId);
-    if (occupancy.isFull) return;
+    const occupancy = getSlotOccupancy(selectedDate, slot.id);
+    if (occupancy.isFull || isSlotPassed(selectedDate, slot)) return;
 
     setSelectedSlots((prev) =>
-      prev.includes(slotId)
-        ? prev.filter((id) => id !== slotId)
-        : [...prev, slotId].sort((a, b) => a - b)
+      prev.includes(slot.id)
+        ? prev.filter((id) => id !== slot.id)
+        : [...prev, slot.id].sort((a, b) => a - b)
     );
   };
 
@@ -61,6 +79,14 @@ export default function PilihJadwal({
   const totalPayment = durationHours * pricePerHour;
 
   const handleProceed = () => {
+    if (!selectedPackage) {
+      setErrorMsg('Silakan pilih paket foto terlebih dahulu pada Langkah 1.');
+      return;
+    }
+    if (selectedDate < today) {
+      setErrorMsg('Tanggal yang dipilih sudah berlalu.');
+      return;
+    }
     if (selectedSlots.length === 0) {
       setErrorMsg('Silakan pilih minimal 1 jam pemotretan terlebih dahulu.');
       return;
@@ -102,7 +128,10 @@ export default function PilihJadwal({
                   <button
                     key={pkg.id}
                     type="button"
-                    onClick={() => setSelectedPackageId(pkg.id)}
+                    onClick={() => {
+                      setSelectedPackageId(pkg.id);
+                      setErrorMsg('');
+                    }}
                     className={`text-left p-4 rounded-lg border transition-colors flex flex-col justify-between gap-3 ${
                       isSelected
                         ? 'border-[#4A3222] bg-[#F5ECE1]/60'
@@ -170,7 +199,7 @@ export default function PilihJadwal({
               </label>
             </div>
 
-            {/* Pilihan tanggal horizontal yang mudah diklik */}
+            {/* Pilihan tanggal horizontal */}
             <div className="flex items-stretch gap-2.5 overflow-x-auto pb-2">
               {dateOptions.map((item) => {
                 const isSelected = selectedDate === item.dateStr;
@@ -215,7 +244,7 @@ export default function PilihJadwal({
             </p>
           </section>
 
-          {/* Langkah 3: Pilih Jam Pemotretan (4x4 grid, 16 jam kerja 08.00 - 24.00 WIB) */}
+          {/* Langkah 3: Pilih Jam Pemotretan */}
           <section className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-5">
             <div className="space-y-1">
               <h2 className="text-base font-bold text-[#261A12]">
@@ -229,22 +258,25 @@ export default function PilihJadwal({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {TIME_SLOTS.map((slot) => {
                 const occupancy = getSlotOccupancy(selectedDate, slot.id);
-                const isBooked = occupancy.isFull;
-                const isSelected = !isBooked && selectedSlots.includes(slot.id);
+                const passed = isSlotPassed(selectedDate, slot);
+                const isDisabled = occupancy.isFull || passed;
+                const isSelected = !isDisabled && selectedSlots.includes(slot.id);
 
-                if (isBooked) {
+                if (isDisabled) {
                   return (
                     <button
                       key={slot.id}
                       type="button"
                       disabled
-                      className="p-3.5 rounded-lg border border-[#E4D7C8] bg-[#EFE6DA] text-left cursor-not-allowed"
+                      className="p-3.5 rounded-lg border border-[#E4D7C8] bg-[#EFE6DA] text-left cursor-not-allowed opacity-80"
                     >
                       <span className="block text-sm font-semibold text-[#6E5A4C] line-through tabular-nums">
                         {slot.label}
                       </span>
                       <span className="inline-block mt-1.5 text-[11px] font-medium text-[#6E5A4C]">
-                        Penuh
+                        {occupancy.isFull
+                          ? occupancy.reason || 'Penuh'
+                          : 'Sudah Lewat'}
                       </span>
                     </button>
                   );
@@ -255,7 +287,7 @@ export default function PilihJadwal({
                     <button
                       key={slot.id}
                       type="button"
-                      onClick={() => handleToggleSlot(slot.id)}
+                      onClick={() => handleToggleSlot(slot)}
                       className="p-3.5 rounded-lg border border-[#4A3222] bg-[#4A3222] text-[#FFFFFF] text-left transition-colors"
                     >
                       <span className="block text-sm font-semibold tabular-nums">
@@ -273,7 +305,7 @@ export default function PilihJadwal({
                   <button
                     key={slot.id}
                     type="button"
-                    onClick={() => handleToggleSlot(slot.id)}
+                    onClick={() => handleToggleSlot(slot)}
                     className="p-3.5 rounded-lg border border-[#E4D7C8] bg-[#FFFFFF] hover:border-[#4A3222] text-[#261A12] text-left transition-colors"
                   >
                     <span className="block text-sm font-semibold text-[#261A12] tabular-nums">
@@ -299,7 +331,7 @@ export default function PilihJadwal({
               </span>
               <span className="inline-flex items-center gap-2">
                 <span className="w-3.5 h-3.5 rounded border border-[#E4D7C8] bg-[#EFE6DA]" />
-                Penuh (Sudah dipesan orang lain)
+                Penuh / Sudah Lewat
               </span>
             </div>
           </section>
@@ -316,7 +348,7 @@ export default function PilihJadwal({
               <div className="flex items-start justify-between gap-3">
                 <span className="text-[#6E5A4C]">Nama Paket</span>
                 <span className="font-semibold text-[#261A12] text-right">
-                  {selectedPackage.name}
+                  {selectedPackage ? selectedPackage.name : 'Belum dipilih'}
                 </span>
               </div>
 
@@ -330,7 +362,9 @@ export default function PilihJadwal({
               <div className="flex items-start justify-between gap-3">
                 <span className="text-[#6E5A4C]">Jam Dipilih</span>
                 <span className="font-semibold text-[#261A12] text-right tabular-nums">
-                  {formatSlotRange(selectedSlots)}
+                  {selectedSlots.length > 0
+                    ? formatSlotRange(selectedSlots)
+                    : 'Belum dipilih'}
                 </span>
               </div>
 

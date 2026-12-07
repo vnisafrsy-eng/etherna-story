@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import LandingPage from './pages/LandingPage';
@@ -9,16 +9,60 @@ import Login from './pages/pelanggan/Login';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { BookingProvider, useBooking } from './context/BookingContext';
 
+// Helper untuk mengecek apakah user memiliki peran Admin/Fotografer
+function isAdminRole(user) {
+  if (!user || !user.role) return false;
+  const role = String(user.role).toLowerCase();
+  return (
+    role === 'admin' ||
+    role === 'photographer' ||
+    role === 'fotografer' ||
+    role === 'admin & fotografer'
+  );
+}
+
 function AppShell() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { createBooking } = useBooking();
 
   // Halaman aktif: 'katalog' | 'pilih-jadwal' | 'reservasi' | 'admin' | 'login'
   const [currentPage, setCurrentPage] = useState('katalog');
   const [authInitialMode, setAuthInitialMode] = useState('login');
-  const [selectedPackageId, setSelectedPackageId] = useState('wisuda');
+  const [selectedPackageId, setSelectedPackageId] = useState(''); // Kosong di awal
   const [pendingPaymentOrderId, setPendingPaymentOrderId] = useState(null);
   const [pendingBookingDraft, setPendingBookingDraft] = useState(null);
+
+  const userIsAdmin = isAdminRole(user);
+
+  // Penjaga otomatis setiap kali status login (user) atau halaman berubah
+  useEffect(() => {
+    // 1. Jika yang login adalah Admin/Fotografer -> paksa selalu di halaman 'admin'
+    if (user && userIsAdmin && currentPage !== 'admin') {
+      setCurrentPage('admin');
+      return;
+    }
+
+    // 2. Jika bukan Admin (Pelanggan atau belum login) mencoba masuk 'admin' -> tolak & kembalikan
+    if (!userIsAdmin && currentPage === 'admin') {
+      setCurrentPage(user ? 'reservasi' : 'katalog');
+    }
+  }, [user, userIsAdmin, currentPage]);
+
+  // Fungsi navigasi terpusat dengan proteksi role
+  const navigateTo = (targetPage) => {
+    if (user && userIsAdmin) {
+      setCurrentPage('admin');
+      return;
+    }
+
+    if (targetPage === 'admin' && !userIsAdmin) {
+      setCurrentPage(user ? 'reservasi' : 'login');
+      return;
+    }
+
+    setCurrentPage(targetPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleOpenAuth = (mode = 'login') => {
     setAuthInitialMode(mode);
@@ -27,13 +71,11 @@ function AppShell() {
 
   const handleSelectPackageFromLanding = (packageId) => {
     setSelectedPackageId(packageId);
-    setCurrentPage('pilih-jadwal');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateTo('pilih-jadwal');
   };
 
   const handleConfirmBooking = (draft) => {
     if (!user) {
-      // Simpan pilihan jadwal lalu arahkan ke Login/Daftar agar pesanan tercatat ke akun baru
       setPendingBookingDraft(draft);
       setAuthInitialMode('register');
       setCurrentPage('login');
@@ -42,11 +84,18 @@ function AppShell() {
 
     const created = createBooking({ ...draft, user });
     setPendingPaymentOrderId(created.id);
-    setCurrentPage('reservasi');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateTo('reservasi');
   };
 
   const handleAuthSuccess = (authenticatedUser) => {
+    // Jika yang baru login adalah Admin/Fotografer -> langsung kunci di halaman Admin
+    if (isAdminRole(authenticatedUser)) {
+      setPendingBookingDraft(null);
+      setCurrentPage('admin');
+      return;
+    }
+
+    // Jika Pelanggan yang login dan punya draf pesanan tertunda
     if (pendingBookingDraft) {
       const created = createBooking({
         ...pendingBookingDraft,
@@ -58,17 +107,10 @@ function AppShell() {
       return;
     }
 
-    if (
-      authenticatedUser?.role === 'Admin' ||
-      authenticatedUser?.role === 'Fotografer' ||
-      authenticatedUser?.role === 'Admin & Fotografer'
-    ) {
-      setCurrentPage('admin');
-    } else {
-      setCurrentPage('reservasi');
-    }
+    setCurrentPage('reservasi');
   };
 
+  // 1. Tampilan Login / Register
   if (currentPage === 'login') {
     return (
       <Login
@@ -82,24 +124,28 @@ function AppShell() {
     );
   }
 
-  if (currentPage === 'admin') {
+  // 2. Tampilan Khusus Admin & Fotografer (Hanya render jika user memang Admin/Fotografer)
+  if (user && userIsAdmin) {
     return (
       <AdminDashboard
-        onBackToCustomer={() => {
+        onLogout={() => {
+          if (logout) logout();
           setCurrentPage('katalog');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
       />
     );
   }
 
+  // 3. Tampilan Khusus Pelanggan & Pengunjung Umum
   return (
     <div className="min-h-screen bg-[#FAF6F0] text-[#261A12] flex flex-col font-sans">
       <Navbar
         activeTab={currentPage}
         setActiveTab={(tab) => {
-          setCurrentPage(tab);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          if (tab === 'pilih-jadwal') {
+            setSelectedPackageId(''); // Reset paket jika klik langsung dari menu Navbar
+          }
+          navigateTo(tab);
         }}
         onOpenAuth={handleOpenAuth}
       />
@@ -109,15 +155,15 @@ function AppShell() {
           <LandingPage
             onSelectPackage={handleSelectPackageFromLanding}
             onGoToBooking={() => {
-              setCurrentPage('pilih-jadwal');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              setSelectedPackageId('');
+              navigateTo('pilih-jadwal');
             }}
           />
         )}
 
         {currentPage === 'pilih-jadwal' && (
           <PilihJadwal
-            key={selectedPackageId}
+            key={selectedPackageId || 'empty'}
             initialPackageId={selectedPackageId}
             onConfirmBooking={handleConfirmBooking}
           />
@@ -126,8 +172,8 @@ function AppShell() {
         {currentPage === 'reservasi' && (
           <DashboardPelanggan
             onOpenPilihJadwal={() => {
-              setCurrentPage('pilih-jadwal');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              setSelectedPackageId('');
+              navigateTo('pilih-jadwal');
             }}
             initialPaymentOrderId={pendingPaymentOrderId}
             onClearInitialPayment={() => setPendingPaymentOrderId(null)}
@@ -137,8 +183,7 @@ function AppShell() {
 
       <Footer
         onNavigate={(tab) => {
-          setCurrentPage(tab);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          navigateTo(tab);
         }}
       />
     </div>
@@ -153,4 +198,4 @@ export default function App() {
       </BookingProvider>
     </AuthProvider>
   );
-}
+} 

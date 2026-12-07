@@ -115,9 +115,24 @@ export function BookingProvider({ children }) {
   };
 
   const createBooking = ({ packageId, dateStr, slotIds, notes, user }) => {
+    const today = getTodayDateString();
+    if (dateStr < today) {
+      throw new Error('Tidak dapat memesan pada tanggal yang sudah berlalu.');
+    }
+
     if (!slotIds || slotIds.length === 0) {
       throw new Error('Pilih minimal 1 jam pemotretan terlebih dahulu.');
     }
+
+    if (dateStr === today) {
+      const currentHour = new Date().getHours();
+      // slotId 1 = jam 08.00 (1 + 7 = 8), dst.
+      const hasPassed = slotIds.some((id) => id + 7 <= currentHour);
+      if (hasPassed) {
+        throw new Error('Salah satu jam yang dipilih sudah berlalu.');
+      }
+    }
+
     const sortedSlots = [...slotIds].sort((a, b) => a - b);
     const conflict = sortedSlots.find((id) => getSlotOccupancy(dateStr, id).isFull);
     if (conflict) {
@@ -219,7 +234,6 @@ export function BookingProvider({ children }) {
     let cursor = start;
     let daysOpened = 0;
     while (cursor <= end && daysOpened < 60) {
-      // Hapus penutupan admin pada tanggal tersebut tanpa menimpa pesanan klien
       nextBlocked[cursor] = [];
       cursor = addDaysDateString(cursor, 1);
       daysOpened += 1;
@@ -237,7 +251,6 @@ export function BookingProvider({ children }) {
 
   const updatePackagePrice = (packageId, newPricePerHour) => {
     const numericPrice = Math.max(0, Number(newPricePerHour) || 0);
-    // Hanya memperbarui harga paket baru; totalPrice di orders lama tidak diubah
     updatePackage(packageId, { pricePerHour: numericPrice });
   };
 
