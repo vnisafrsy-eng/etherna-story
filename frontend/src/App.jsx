@@ -26,28 +26,48 @@ function AppShell() {
   const { user, logout } = useAuth();
   const { createBooking } = useBooking();
 
-  // Halaman aktif: 'katalog' | 'pilih-jadwal' | 'reservasi' | 'admin' | 'login'
+  // Halaman aktif: 'katalog' | 'pilih-jadwal' | 'reservasi' | 'admin' | 'login' | 'profil'
   const [currentPage, setCurrentPage] = useState('katalog');
   const [authInitialMode, setAuthInitialMode] = useState('login');
+  const [authNotice, setAuthNotice] = useState('');
+  const [intendedPage, setIntendedPage] = useState(null);
   const [selectedPackageId, setSelectedPackageId] = useState(''); // Kosong di awal
   const [pendingPaymentOrderId, setPendingPaymentOrderId] = useState(null);
   const [pendingBookingDraft, setPendingBookingDraft] = useState(null);
 
   const userIsAdmin = isAdminRole(user);
 
-  // Tentukan halaman efektif secara langsung sesuai peran user (tanpa cascading render)
+  // Tentukan halaman efektif secara langsung sesuai status login & peran user
   const effectivePage = (() => {
-    if (user && userIsAdmin) {
+    if (!user) {
+      return currentPage === 'login' ? 'login' : 'katalog';
+    }
+    if (userIsAdmin) {
       return currentPage === 'profil' ? 'profil' : 'admin';
     }
-    if (!userIsAdmin && currentPage === 'admin') {
-      return user ? 'reservasi' : 'katalog';
+    if (currentPage === 'admin') {
+      return 'reservasi';
     }
     return currentPage;
   })();
 
-  // Fungsi navigasi terpusat dengan proteksi role
+  // Fungsi navigasi terpusat dengan proteksi login & role
   const navigateTo = (targetPage) => {
+    if (!user && targetPage !== 'katalog' && targetPage !== 'login') {
+      setIntendedPage(targetPage);
+      setAuthInitialMode('login');
+      setAuthNotice(
+        targetPage === 'pilih-jadwal'
+          ? 'Silakan masuk atau daftar akun terlebih dahulu untuk melakukan pemesanan jadwal foto.'
+          : targetPage === 'reservasi'
+            ? 'Silakan masuk atau daftar akun terlebih dahulu untuk melihat pesanan Anda.'
+            : 'Silakan masuk ke akun Anda terlebih dahulu.'
+      );
+      setCurrentPage('login');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     if (user && userIsAdmin && targetPage !== 'admin' && targetPage !== 'profil') {
       setCurrentPage('admin');
       return;
@@ -64,6 +84,8 @@ function AppShell() {
 
   const handleOpenAuth = (mode = 'login') => {
     setAuthInitialMode(mode);
+    setAuthNotice('');
+    setIntendedPage(null);
     setCurrentPage('login');
   };
 
@@ -75,7 +97,11 @@ function AppShell() {
   const handleConfirmBooking = (draft) => {
     if (!user) {
       setPendingBookingDraft(draft);
+      setIntendedPage('reservasi');
       setAuthInitialMode('register');
+      setAuthNotice(
+        'Silakan masuk atau daftar akun terlebih dahulu untuk menyimpan pesanan Anda.'
+      );
       setCurrentPage('login');
       return;
     }
@@ -86,9 +112,12 @@ function AppShell() {
   };
 
   const handleAuthSuccess = (authenticatedUser) => {
+    setAuthNotice('');
+
     // Jika yang baru login adalah Admin/Fotografer -> langsung kunci di halaman Admin
     if (isAdminRole(authenticatedUser)) {
       setPendingBookingDraft(null);
+      setIntendedPage(null);
       setCurrentPage('admin');
       return;
     }
@@ -100,11 +129,21 @@ function AppShell() {
         user: authenticatedUser,
       });
       setPendingBookingDraft(null);
+      setIntendedPage(null);
       setPendingPaymentOrderId(created.id);
       setCurrentPage('reservasi');
       return;
     }
 
+    // Arahkan kembali ke halaman tujuan awal sebelum diminta login (mis. pilih-jadwal atau reservasi)
+    if (intendedPage && intendedPage !== 'admin' && intendedPage !== 'login') {
+      const target = intendedPage;
+      setIntendedPage(null);
+      setCurrentPage(target);
+      return;
+    }
+
+    setIntendedPage(null);
     setCurrentPage('reservasi');
   };
 
@@ -113,9 +152,12 @@ function AppShell() {
     return (
       <Login
         initialMode={authInitialMode}
+        notice={authNotice}
         onAuthSuccess={handleAuthSuccess}
         onBack={() => {
           setPendingBookingDraft(null);
+          setIntendedPage(null);
+          setAuthNotice('');
           setCurrentPage('katalog');
         }}
       />

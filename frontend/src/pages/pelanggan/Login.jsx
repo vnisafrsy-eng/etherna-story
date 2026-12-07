@@ -14,6 +14,7 @@ import { useAuth } from '../../context/AuthContext';
 
 export default function Login({
   initialMode = 'login',
+  notice = '',
   onAuthSuccess = () => {},
   onBack = () => {},
 }) {
@@ -143,6 +144,12 @@ export default function Login({
               Daftar Akun Baru
             </button>
           </div>
+
+          {notice && !displayError && (
+            <div className="rounded-lg border border-[#D4BEAA] bg-[#F5ECE1] p-3.5 text-xs text-[#4A3222] font-medium">
+              {notice}
+            </div>
+          )}
 
           {displayError && (
             <div
