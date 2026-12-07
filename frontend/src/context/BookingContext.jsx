@@ -8,6 +8,12 @@ import {
 const ORDERS_STORAGE_KEY = 'etherna_orders_v3';
 const BLOCKED_SLOTS_KEY = 'etherna_blocked_slots_v3';
 const PACKAGES_STORAGE_KEY = 'etherna_packages_v3';
+const SITE_PHOTOS_KEY = 'etherna_site_photos_v1';
+
+const DEFAULT_SITE_PHOTOS = {
+  heroImage: '/images/hero-graduation.jpg',
+  heroCaption: 'Etherna Story Studio • Senopati & Area Kampus',
+};
 
 const DEFAULT_PACKAGES = [
   {
@@ -76,6 +82,9 @@ export function BookingProvider({ children }) {
   const [blockedSlotsByDate, setBlockedSlotsByDate] = useState(() =>
     readStorage(BLOCKED_SLOTS_KEY, createDefaultBlockedSlots)
   );
+  const [sitePhotos, setSitePhotos] = useState(() =>
+    readStorage(SITE_PHOTOS_KEY, () => DEFAULT_SITE_PHOTOS)
+  );
 
   const persistOrders = (next) => {
     setOrders(next);
@@ -90,6 +99,11 @@ export function BookingProvider({ children }) {
   const persistPackages = (next) => {
     setPackages(next);
     localStorage.setItem(PACKAGES_STORAGE_KEY, JSON.stringify(next));
+  };
+
+  const persistSitePhotos = (next) => {
+    setSitePhotos(next);
+    localStorage.setItem(SITE_PHOTOS_KEY, JSON.stringify(next));
   };
 
   const getSlotOccupancy = (dateStr, slotId) => {
@@ -254,12 +268,37 @@ export function BookingProvider({ children }) {
     updatePackage(packageId, { pricePerHour: numericPrice });
   };
 
+  const updatePackageImage = (packageId, imageUrl) => {
+    const fallbackImg =
+      DEFAULT_PACKAGES.find((p) => p.id === packageId)?.image ||
+      '/images/paket-wisuda.jpg';
+    const nextUrl = (imageUrl || '').trim() || fallbackImg;
+    updatePackage(packageId, { image: nextUrl });
+  };
+
+  const updateSitePhotos = (patch) => {
+    persistSitePhotos({
+      ...sitePhotos,
+      ...patch,
+    });
+  };
+
+  const resetSitePhotos = () => {
+    persistSitePhotos({ ...DEFAULT_SITE_PHOTOS });
+    const resetPkgs = packages.map((pkg) => {
+      const def = DEFAULT_PACKAGES.find((d) => d.id === pkg.id);
+      return def ? { ...pkg, image: def.image } : pkg;
+    });
+    persistPackages(resetPkgs);
+  };
+
   return (
     <BookingContext.Provider
       value={{
         packages,
         orders,
         blockedSlotsByDate,
+        sitePhotos,
         getSlotOccupancy,
         createBooking,
         payOrder,
@@ -270,6 +309,9 @@ export function BookingProvider({ children }) {
         openScheduleRange,
         updatePackage,
         updatePackagePrice,
+        updatePackageImage,
+        updateSitePhotos,
+        resetSitePhotos,
       }}
     >
       {children}

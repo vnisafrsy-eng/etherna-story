@@ -14,6 +14,9 @@ import {
   Calendar,
   ExternalLink,
   User,
+  Image as ImageIcon,
+  Upload,
+  RotateCcw,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -23,6 +26,7 @@ import {
   formatSlotRange,
   getTodayDateString,
 } from '../../utils/bookingUtils';
+import { compressImageFileToDataUrl } from '../../utils/imageUtils';
 import { useBooking } from '../../context/BookingContext';
 import Profile from '../pelanggan/Profile';
 
@@ -35,14 +39,18 @@ export default function AdminDashboard({
     orders,
     packages,
     blockedSlotsByDate,
+    sitePhotos,
     markOrderCompleted,
     toggleBlockedSlot,
     openScheduleRange,
     updatePackagePrice,
+    updatePackageImage,
+    updateSitePhotos,
+    resetSitePhotos,
   } = useBooking();
 
-  // 4 menu navigasi sesuai spesifikasi
-  const [activeMenu, setActiveMenu] = useState('jadwal'); // 'jadwal' | 'slot' | 'laporan' | 'paket'
+  // Menu navigasi sidebar
+  const [activeMenu, setActiveMenu] = useState('jadwal'); // 'jadwal' | 'slot' | 'laporan' | 'paket' | 'foto' | 'profil'
   const today = useMemo(() => getTodayDateString(), []);
 
   // Tampilan 1: Jadwal Foto Hari Ini
@@ -64,11 +72,19 @@ export default function AdminDashboard({
   const [priceDrafts, setPriceDrafts] = useState({});
   const [savedPriceId, setSavedPriceId] = useState('');
 
+  // Tampilan 5: Foto Tampilan Halaman Depan
+  const [heroImageDraft, setHeroImageDraft] = useState(null);
+  const [heroCaptionDraft, setHeroCaptionDraft] = useState(null);
+  const [packageImageDrafts, setPackageImageDrafts] = useState({});
+  const [photoSavedKey, setPhotoSavedKey] = useState('');
+  const [photoError, setPhotoError] = useState('');
+
   const menuItems = [
     { id: 'jadwal', label: 'Jadwal Foto Hari Ini', icon: CalendarClock },
     { id: 'slot', label: 'Atur Jam Buka Studio', icon: Clock },
     { id: 'laporan', label: 'Laporan Pemasukan', icon: Wallet },
     { id: 'paket', label: 'Paket & Akun Tim', icon: Package },
+    { id: 'foto', label: 'Foto Tampilan', icon: ImageIcon },
   ];
 
   // Filter & urutkan antrean pemotretan hari-H dari pagi ke malam
@@ -179,6 +195,70 @@ export default function AdminDashboard({
     updatePackagePrice(pkg.id, rawVal);
     setSavedPriceId(pkg.id);
     setTimeout(() => setSavedPriceId(''), 2000);
+  };
+
+  const handleHeroFileSelect = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoError('');
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file);
+      setHeroImageDraft(dataUrl);
+    } catch (err) {
+      setPhotoError(err?.message || 'Gagal memuat foto.');
+    }
+  };
+
+  const handlePackageFileSelect = async (packageId, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoError('');
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file);
+      setPackageImageDrafts((prev) => ({ ...prev, [packageId]: dataUrl }));
+    } catch (err) {
+      setPhotoError(err?.message || 'Gagal memuat foto paket.');
+    }
+  };
+
+  const handleSaveHeroPhoto = () => {
+    setPhotoError('');
+    const nextHeroImg =
+      (heroImageDraft ?? sitePhotos?.heroImage ?? '').trim() ||
+      '/images/hero-graduation.jpg';
+    const nextCaption =
+      (heroCaptionDraft ?? sitePhotos?.heroCaption ?? '').trim() ||
+      'Etherna Story Studio • Senopati & Area Kampus';
+
+    try {
+      updateSitePhotos({ heroImage: nextHeroImg, heroCaption: nextCaption });
+      setPhotoSavedKey('hero');
+      setTimeout(() => setPhotoSavedKey(''), 2200);
+    } catch {
+      setPhotoError('Ukuran foto terlalu besar untuk disimpan. Coba foto yang lebih kecil atau pakai link URL.');
+    }
+  };
+
+  const handleSavePackagePhoto = (pkg) => {
+    setPhotoError('');
+    const nextImg = packageImageDrafts[pkg.id] ?? pkg.image;
+    try {
+      updatePackageImage(pkg.id, nextImg);
+      setPhotoSavedKey(pkg.id);
+      setTimeout(() => setPhotoSavedKey(''), 2200);
+    } catch {
+      setPhotoError('Ukuran foto terlalu besar untuk disimpan. Coba foto yang lebih kecil atau pakai link URL.');
+    }
+  };
+
+  const handleResetAllPhotos = () => {
+    setPhotoError('');
+    resetSitePhotos();
+    setHeroImageDraft(null);
+    setHeroCaptionDraft(null);
+    setPackageImageDrafts({});
+    setPhotoSavedKey('reset');
+    setTimeout(() => setPhotoSavedKey(''), 2200);
   };
 
   const dateTabs = useMemo(() => {
@@ -1017,6 +1097,233 @@ export default function AdminDashboard({
                   </div>
                 </div>
               </section>
+            </div>
+          )}
+
+          {/* =========================================================
+              TAMPILAN 5: FOTO TAMPILAN HALAMAN DEPAN
+          ========================================================= */}
+          {activeMenu === 'foto' && (
+            <div className="space-y-8">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div className="space-y-1">
+                  <h1 className="font-serif text-3xl font-bold text-[#261A12]">
+                    Atur Foto Halaman Depan
+                  </h1>
+                  <p className="text-sm text-[#6E5A4C]">
+                    Perbarui foto utama beranda dan foto masing-masing paket yang tampil ke pelanggan.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleResetAllPhotos}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#E4D7C8] bg-[#FFFFFF] hover:bg-[#FAF6F0] text-xs font-semibold text-[#261A12] shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  {photoSavedKey === 'reset'
+                    ? 'Foto Dikembalikan ✓'
+                    : 'Kembalikan Semua ke Foto Awal'}
+                </button>
+              </div>
+
+              {photoError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+                  {photoError}
+                </div>
+              )}
+
+              {/* Kartu 1: Foto Utama Beranda (Hero) */}
+              <section className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-5">
+                <div className="space-y-1 border-b border-[#E4D7C8] pb-3.5">
+                  <h2 className="font-serif text-xl font-bold text-[#261A12]">
+                    Foto Utama Beranda (Hero)
+                  </h2>
+                  <p className="text-xs text-[#6E5A4C]">
+                    Foto besar yang langsung dilihat pengunjung saat pertama kali membuka halaman Paket Foto.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+                  <div className="md:col-span-4">
+                    <div className="overflow-hidden rounded-lg border border-[#E4D7C8] bg-[#EFE6DA]">
+                      <img
+                        src={
+                          heroImageDraft ??
+                          sitePhotos?.heroImage ??
+                          '/images/hero-graduation.jpg'
+                        }
+                        alt="Pratinjau foto utama beranda"
+                        onError={(e) => {
+                          if (!e.currentTarget.src.endsWith('/images/hero-graduation.jpg')) {
+                            e.currentTarget.src = '/images/hero-graduation.jpg';
+                          }
+                        }}
+                        className="w-full aspect-[3/4] object-cover"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="md:col-span-8 space-y-4">
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-semibold text-[#261A12]">
+                        Unggah Foto dari Perangkat
+                      </span>
+                      <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-semibold text-[#261A12] cursor-pointer">
+                        <Upload className="w-4 h-4 text-[#4A3222]" />
+                        <span>Pilih File Foto (JPG / PNG)</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleHeroFileSelect}
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="hero-image-url"
+                        className="block text-xs font-semibold text-[#261A12]"
+                      >
+                        Atau Tempel Link Foto (URL)
+                      </label>
+                      <input
+                        id="hero-image-url"
+                        type="text"
+                        value={
+                          heroImageDraft ??
+                          sitePhotos?.heroImage ??
+                          '/images/hero-graduation.jpg'
+                        }
+                        onChange={(e) => setHeroImageDraft(e.target.value)}
+                        placeholder="https://... atau /images/hero-graduation.jpg"
+                        className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2.5 text-sm text-[#261A12]"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="hero-caption-input"
+                        className="block text-xs font-semibold text-[#261A12]"
+                      >
+                        Keterangan Singkat di Bawah Foto
+                      </label>
+                      <input
+                        id="hero-caption-input"
+                        type="text"
+                        value={
+                          heroCaptionDraft ??
+                          sitePhotos?.heroCaption ??
+                          'Etherna Story Studio • Senopati & Area Kampus'
+                        }
+                        onChange={(e) => setHeroCaptionDraft(e.target.value)}
+                        placeholder="Contoh: Etherna Story Studio • Senopati & Area Kampus"
+                        className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2.5 text-sm text-[#261A12]"
+                      />
+                    </div>
+
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={handleSaveHeroPhoto}
+                        className="px-5 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-xs font-semibold transition-colors"
+                      >
+                        {photoSavedKey === 'hero'
+                          ? 'Foto Beranda Tersimpan ✓'
+                          : 'Simpan Foto Beranda'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Kartu 2 & 3: Foto Masing-Masing Paket */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {packages.map((pkg) => {
+                  const previewSrc = packageImageDrafts[pkg.id] ?? pkg.image;
+                  return (
+                    <section
+                      key={pkg.id}
+                      className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-4"
+                    >
+                      <div className="space-y-1 border-b border-[#E4D7C8] pb-3">
+                        <h2 className="font-serif text-xl font-bold text-[#261A12]">
+                          Foto {pkg.name.split(' (')[0]}
+                        </h2>
+                        <p className="text-xs text-[#6E5A4C]">
+                          Ditampilkan pada kartu pilihan paket di halaman depan.
+                        </p>
+                      </div>
+
+                      <div className="overflow-hidden rounded-lg border border-[#E4D7C8] bg-[#EFE6DA]">
+                        <img
+                          src={previewSrc}
+                          alt={pkg.name}
+                          onError={(e) => {
+                            const fallback =
+                              pkg.id === 'sidang'
+                                ? '/images/paket-sidang.jpg'
+                                : '/images/paket-wisuda.jpg';
+                            if (!e.currentTarget.src.endsWith(fallback)) {
+                              e.currentTarget.src = fallback;
+                            }
+                          }}
+                          className="w-full aspect-[16/10] object-cover"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <span className="block text-xs font-semibold text-[#261A12]">
+                          Unggah Foto dari Perangkat
+                        </span>
+                        <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-semibold text-[#261A12] cursor-pointer">
+                          <Upload className="w-3.5 h-3.5 text-[#4A3222]" />
+                          <span>Pilih File Foto</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => handlePackageFileSelect(pkg.id, e)}
+                            className="sr-only"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor={`pkg-img-${pkg.id}`}
+                          className="block text-xs font-semibold text-[#261A12]"
+                        >
+                          Atau Tempel Link Foto (URL)
+                        </label>
+                        <input
+                          id={`pkg-img-${pkg.id}`}
+                          type="text"
+                          value={previewSrc}
+                          onChange={(e) =>
+                            setPackageImageDrafts((prev) => ({
+                              ...prev,
+                              [pkg.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="https://... atau /images/..."
+                          className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2 text-sm text-[#261A12]"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSavePackagePhoto(pkg)}
+                        className="w-full py-2.5 px-4 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-xs font-semibold transition-colors"
+                      >
+                        {photoSavedKey === pkg.id
+                          ? 'Foto Paket Tersimpan ✓'
+                          : `Simpan Foto ${pkg.name.split(' (')[0]}`}
+                      </button>
+                    </section>
+                  );
+                })}
+              </div>
             </div>
           )}
         </main>

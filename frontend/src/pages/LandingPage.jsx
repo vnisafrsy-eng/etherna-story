@@ -22,7 +22,7 @@ const FAQ_ITEMS = [
 ];
 
 export default function LandingPage({ onSelectPackage, onGoToBooking }) {
-  const { packages } = useBooking();
+  const { packages, sitePhotos } = useBooking();
   const [openFaq, setOpenFaq] = useState(0);
 
   return (
@@ -97,13 +97,20 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
           <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-3 space-y-3">
             <div className="overflow-hidden rounded-lg bg-[#EFE6DA]">
               <img
-                src="/images/hero-graduation.jpg"
+                src={sitePhotos?.heroImage || '/images/hero-graduation.jpg'}
                 alt="Potret wisudawan bergaya editorial di Etherna Story"
+                onError={(e) => {
+                  if (!e.currentTarget.src.endsWith('/images/hero-graduation.jpg')) {
+                    e.currentTarget.src = '/images/hero-graduation.jpg';
+                  }
+                }}
                 className="w-full aspect-[3/4] object-cover"
               />
             </div>
             <div className="flex items-center justify-between px-1 pb-1 text-xs text-[#6E5A4C]">
-              <span>Etherna Story Studio • Senopati &amp; Area Kampus</span>
+              <span>
+                {sitePhotos?.heroCaption || 'Etherna Story Studio • Senopati & Area Kampus'}
+              </span>
               <span className="font-semibold text-[#7C501B]">Rp 350.000/jam</span>
             </div>
           </div>
@@ -134,6 +141,15 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
                     <img
                       src={pkg.image}
                       alt={pkg.name}
+                      onError={(e) => {
+                        const fallback =
+                          pkg.id === 'sidang'
+                            ? '/images/paket-sidang.jpg'
+                            : '/images/paket-wisuda.jpg';
+                        if (!e.currentTarget.src.endsWith(fallback)) {
+                          e.currentTarget.src = fallback;
+                        }
+                      }}
                       className="w-full aspect-[16/10] object-cover"
                     />
                   </div>
