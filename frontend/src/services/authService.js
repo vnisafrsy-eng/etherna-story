@@ -143,6 +143,31 @@ export function updateRegisteredUserRole(userId, newRole) {
   return next.map(sanitizeUser);
 }
 
+export function deleteRegisteredUser(userId, currentUserId = null) {
+  const users = getRegistry();
+  const target = users.find((u) => u.id === userId);
+  if (!target) {
+    throw new Error('Akun pengguna tidak ditemukan.');
+  }
+
+  if (currentUserId && target.id === currentUserId) {
+    throw new Error('Akun yang sedang Anda gunakan tidak dapat dihapus.');
+  }
+
+  if (String(target.role || '').toLowerCase() === 'admin') {
+    const remainingAdmins = users.filter(
+      (u) => u.id !== userId && String(u.role || '').toLowerCase() === 'admin'
+    );
+    if (remainingAdmins.length === 0) {
+      throw new Error('Minimal harus ada 1 akun Admin yang tersisa.');
+    }
+  }
+
+  const next = users.filter((u) => u.id !== userId);
+  saveRegistry(next);
+  return next.map(sanitizeUser);
+}
+
 export async function registerUser({ name, email, phone, password }) {
   // Bersihkan seluruh sisa sesi lama sebelum mendaftarkan akun baru
   clearAuthStorage();

@@ -2,6 +2,7 @@ import { createContext, useContext, useState } from 'react';
 import {
   changeUserPassword,
   clearAuthStorage,
+  deleteRegisteredUser,
   getStoredSession,
   listRegisteredUsers,
   loginDemoAccount,
@@ -85,6 +86,12 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const deleteUser = (userId) => {
+    const nextUsers = deleteRegisteredUser(userId, user?.id);
+    setTeamUsers(nextUsers);
+    return nextUsers;
+  };
+
   const updateProfile = async (profileData) => {
     if (!user?.id) {
       throw new Error('Silakan masuk ke akun terlebih dahulu.');
@@ -122,6 +129,7 @@ export function AuthProvider({ children }) {
         login,
         loginAsDemo,
         changeUserRole,
+        deleteUser,
         updateProfile,
         changePassword,
         logout,

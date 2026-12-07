@@ -17,6 +17,7 @@ import {
   Image as ImageIcon,
   Upload,
   RotateCcw,
+  Trash2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -34,7 +35,7 @@ export default function AdminDashboard({
   onBackToCustomer,
   onLogout,
 }) {
-  const { user, teamUsers, changeUserRole, logout } = useAuth();
+  const { user, teamUsers, changeUserRole, deleteUser, logout } = useAuth();
   const {
     orders,
     packages,
@@ -71,6 +72,8 @@ export default function AdminDashboard({
   // Tampilan 4: Paket Foto & Akun Tim
   const [priceDrafts, setPriceDrafts] = useState({});
   const [savedPriceId, setSavedPriceId] = useState('');
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState(null);
+  const [userActionNotice, setUserActionNotice] = useState({ type: '', text: '' });
 
   // Tampilan 5: Foto Tampilan Halaman Depan
   const [heroImageDraft, setHeroImageDraft] = useState(null);
@@ -195,6 +198,25 @@ export default function AdminDashboard({
     updatePackagePrice(pkg.id, rawVal);
     setSavedPriceId(pkg.id);
     setTimeout(() => setSavedPriceId(''), 2000);
+  };
+
+  const handleConfirmDeleteUser = (account) => {
+    setUserActionNotice({ type: '', text: '' });
+    try {
+      deleteUser(account.id);
+      setConfirmDeleteUserId(null);
+      setUserActionNotice({
+        type: 'success',
+        text: `Akun "${account.name}" berhasil dihapus.`,
+      });
+      setTimeout(() => setUserActionNotice({ type: '', text: '' }), 3000);
+    } catch (err) {
+      setConfirmDeleteUserId(null);
+      setUserActionNotice({
+        type: 'error',
+        text: err?.message || 'Gagal menghapus akun pengguna.',
+      });
+    }
   };
 
   const handleHeroFileSelect = async (e) => {
@@ -1027,9 +1049,27 @@ export default function AdminDashboard({
 
               {/* Bagian Bawah: Daftar Akun */}
               <section className="space-y-4">
-                <h2 className="font-serif text-2xl font-bold text-[#261A12]">
-                  Daftar Akun
-                </h2>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <h2 className="font-serif text-2xl font-bold text-[#261A12]">
+                    Daftar Akun
+                  </h2>
+                  <p className="text-xs text-[#6E5A4C]">
+                    Total {teamUsers.length} akun terdaftar
+                  </p>
+                </div>
+
+                {userActionNotice.text && (
+                  <div
+                    role={userActionNotice.type === 'error' ? 'alert' : 'status'}
+                    className={`rounded-lg border px-4 py-3 text-xs font-medium ${
+                      userActionNotice.type === 'error'
+                        ? 'border-rose-200 bg-rose-50 text-rose-800'
+                        : 'border-[#D4BEAA] bg-[#F5ECE1] text-[#4A3222]'
+                    }`}
+                  >
+                    {userActionNotice.text}
+                  </div>
+                )}
 
                 <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg overflow-hidden">
                   <div className="overflow-x-auto">
@@ -1043,6 +1083,9 @@ export default function AdminDashboard({
                           <th className="py-3.5 px-5 font-semibold text-right">
                             Ubah Peran
                           </th>
+                          <th className="py-3.5 px-5 font-semibold text-right">
+                            Hapus Akun
+                          </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E4D7C8]">
@@ -1051,6 +1094,9 @@ export default function AdminDashboard({
                             account.role === 'Customer'
                               ? 'Pelanggan'
                               : account.role || 'Pelanggan';
+                          const isCurrentUser = account.id === user?.id;
+                          const isConfirming = confirmDeleteUserId === account.id;
+
                           return (
                             <tr key={account.id} className="hover:bg-[#FAF6F0]">
                               <td className="py-4 px-5 font-semibold text-[#261A12]">
@@ -1088,6 +1134,42 @@ export default function AdminDashboard({
                                   <option value="Admin">Admin</option>
                                   <option value="Fotografer">Fotografer</option>
                                 </select>
+                              </td>
+                              <td className="py-4 px-5 text-right whitespace-nowrap">
+                                {isCurrentUser ? (
+                                  <span className="text-[11px] font-medium text-[#6E5A4C]">
+                                    Akun Aktif
+                                  </span>
+                                ) : isConfirming ? (
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleConfirmDeleteUser(account)}
+                                      className="px-2.5 py-1 rounded bg-rose-700 hover:bg-rose-800 text-[#FFFFFF] text-xs font-semibold"
+                                    >
+                                      Ya, Hapus
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteUserId(null)}
+                                      className="px-2.5 py-1 rounded border border-[#E4D7C8] bg-[#FFFFFF] text-xs font-medium text-[#6E5A4C]"
+                                    >
+                                      Batal
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setUserActionNotice({ type: '', text: '' });
+                                      setConfirmDeleteUserId(account.id);
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold transition-colors"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Hapus
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           );
