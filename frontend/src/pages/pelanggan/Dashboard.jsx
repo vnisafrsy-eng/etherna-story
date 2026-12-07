@@ -17,6 +17,7 @@ import {
   formatIndonesianDate,
   formatSlotRange,
 } from '../../utils/bookingUtils';
+import { sanitizeExternalHref } from '../../utils/imageUtils';
 import { useBooking } from '../../context/BookingContext';
 
 export default function DashboardPelanggan({
@@ -32,8 +33,20 @@ export default function DashboardPelanggan({
   const [paymentMethod, setPaymentMethod] = useState('QRIS');
   const [copiedBank, setCopiedBank] = useState('');
   const [receiptOrder, setReceiptOrder] = useState(null);
+  const [actionError, setActionError] = useState('');
+  const [actionBusyId, setActionBusyId] = useState('');
 
-  const visibleOrders = orders.filter((o) => o.status !== 'cancelled');
+  // Hanya tampilkan pesanan milik akun yang sedang login (defense-in-depth)
+  const visibleOrders = orders.filter((o) => {
+    if (o.status === 'cancelled') return false;
+    if (!user) return false;
+    const matchById = o.userId && user.id && o.userId === user.id;
+    const matchByEmail =
+      o.customerEmail &&
+      user.email &&
+      o.customerEmail.toLowerCase() === user.email.toLowerCase();
+    return matchById || matchByEmail;
+  });
 
   const filteredOrders = visibleOrders.filter((order) => {
     if (activeFilter === 'all') return true;
@@ -52,10 +65,30 @@ export default function DashboardPelanggan({
     onClearInitialPayment();
   };
 
-  const handleConfirmPayment = () => {
+  const handleConfirmPayment = async () => {
     if (!activePayingOrder) return;
-    payOrder(activePayingOrder.id, paymentMethod);
-    closePaymentModal();
+    setActionError('');
+    setActionBusyId(activePayingOrder.id);
+    try {
+      await payOrder(activePayingOrder.id, paymentMethod);
+      closePaymentModal();
+    } catch (err) {
+      setActionError(err?.message || 'Gagal memproses pembayaran.');
+    } finally {
+      setActionBusyId('');
+    }
+  };
+
+  const handleCancelOrder = async (orderId) => {
+    setActionError('');
+    setActionBusyId(orderId);
+    try {
+      await cancelOrder(orderId);
+    } catch (err) {
+      setActionError(err?.message || 'Gagal membatalkan pesanan.');
+    } finally {
+      setActionBusyId('');
+    }
   };
 
   const handleCopy = (label, text) => {
@@ -118,6 +151,15 @@ export default function DashboardPelanggan({
       </div>
 
       {/* Daftar Kartu Pesanan */}
+      {actionError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800"
+        >
+          {actionError}
+        </div>
+      )}
+
       {filteredOrders.length === 0 ? (
         <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-10 text-center space-y-4">
           <p className="font-serif text-xl font-bold text-[#261A12]">
@@ -235,8 +277,9 @@ export default function DashboardPelanggan({
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <button
                         type="button"
-                        onClick={() => cancelOrder(order.id)}
-                        className="text-sm font-medium text-rose-700 hover:bg-rose-50 px-4 py-2.5 rounded-lg transition-colors text-center"
+                        disabled={actionBusyId === order.id}
+                        onClick={() => handleCancelOrder(order.id)}
+                        className="text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50 px-4 py-2.5 rounded-lg transition-colors text-center"
                       >
                         Batalkan Pesanan
                       </button>
@@ -276,7 +319,7 @@ export default function DashboardPelanggan({
                 {isCompleted && (
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[#E4D7C8]">
                     <a
-                      href={order.driveLink || 'https://drive.google.com'}
+                      href={sanitizeExternalHref(order.driveLink)}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#9E692B] hover:bg-[#855520] text-[#FFFFFF] text-sm font-semibold transition-colors"
@@ -422,10 +465,13 @@ export default function DashboardPelanggan({
               </button>
               <button
                 type="button"
+                disabled={actionBusyId === activePayingOrder.id}
                 onClick={handleConfirmPayment}
-                className="px-5 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold"
+                className="px-5 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] disabled:opacity-60 text-[#FFFFFF] text-sm font-semibold"
               >
-                Saya Sudah Bayar
+                {actionBusyId === activePayingOrder.id
+                  ? 'Memproses...'
+                  : 'Saya Sudah Bayar'}
               </button>
             </div>
           </div>

@@ -1,8 +1,9 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import {
   changeUserPassword,
   clearAuthStorage,
   deleteRegisteredUser,
+  fetchCurrentUser,
   getStoredSession,
   listRegisteredUsers,
   loginDemoAccount,
@@ -15,31 +16,80 @@ import {
 
 const AuthContext = createContext(null);
 
+function isAdminOnly(role) {
+  const r = String(role || '').toLowerCase();
+  return r === 'admin' || r === 'admin & fotografer';
+}
+
 export function AuthProvider({ children }) {
   const initial = getStoredSession();
   const [user, setUser] = useState(initial.user);
   const [token, setToken] = useState(initial.token);
   const [authError, setAuthError] = useState('');
-  const [teamUsers, setTeamUsers] = useState(() => listRegisteredUsers());
+  const [teamUsers, setTeamUsers] = useState([]);
 
   const clearAuthError = () => setAuthError('');
 
-  const refreshUsersList = () => {
-    setTeamUsers(listRegisteredUsers());
-  };
+  const refreshUsersList = useCallback(async () => {
+    if (!user || !isAdminOnly(user.role)) {
+      setTeamUsers([]);
+      return [];
+    }
+    try {
+      const list = await listRegisteredUsers();
+      setTeamUsers(list);
+      return list;
+    } catch {
+      return [];
+    }
+  }, [user]);
+
+  // Verifikasi token tersimpan terhadap server saat aplikasi dibuka
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    fetchCurrentUser()
+      .then((freshUser) => {
+        if (active) setUser(freshUser);
+      })
+      .catch((err) => {
+        if (active && (err?.status === 401 || err?.status === 403)) {
+          clearAuthStorage();
+          setUser(null);
+          setToken(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  useEffect(() => {
+    if (user && isAdminOnly(user.role)) {
+      let active = true;
+      listRegisteredUsers()
+        .then((list) => {
+          if (active) setTeamUsers(list);
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+    }
+    return undefined;
+  }, [user]);
 
   const register = async (formData) => {
-    // Reset state & storage terlebih dahulu agar akun lama tidak terbawa
     clearAuthStorage();
     setUser(null);
     setToken(null);
+    setTeamUsers([]);
     setAuthError('');
 
     try {
       const session = await registerUser(formData);
       setUser(session.user);
       setToken(session.token);
-      refreshUsersList();
       return session.user;
     } catch (error) {
       const message = error?.message || 'Pendaftaran gagal. Silakan coba lagi.';
@@ -54,6 +104,7 @@ export function AuthProvider({ children }) {
     clearAuthStorage();
     setUser(null);
     setToken(null);
+    setTeamUsers([]);
     setAuthError('');
 
     try {
@@ -70,24 +121,36 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const loginAsDemo = (roleType = 'customer') => {
+  const loginAsDemo = async (roleType = 'customer') => {
+    clearAuthStorage();
+    setUser(null);
+    setToken(null);
+    setTeamUsers([]);
     setAuthError('');
-    const session = loginDemoAccount(roleType);
-    setUser(session.user);
-    setToken(session.token);
-    return session.user;
+
+    try {
+      const session = await loginDemoAccount(roleType);
+      setUser(session.user);
+      setToken(session.token);
+      return session.user;
+    } catch (error) {
+      const message = error?.message || 'Gagal masuk dengan akun demo.';
+      setAuthError(message);
+      throw error;
+    }
   };
 
-  const changeUserRole = (userId, newRole) => {
-    const nextUsers = updateRegisteredUserRole(userId, newRole);
+  const changeUserRole = async (userId, newRole) => {
+    const nextUsers = await updateRegisteredUserRole(userId, newRole);
     setTeamUsers(nextUsers);
     if (user && user.id === userId) {
       setUser((prev) => (prev ? { ...prev, role: newRole } : prev));
     }
+    return nextUsers;
   };
 
-  const deleteUser = (userId) => {
-    const nextUsers = deleteRegisteredUser(userId, user?.id);
+  const deleteUser = async (userId) => {
+    const nextUsers = await deleteRegisteredUser(userId);
     setTeamUsers(nextUsers);
     return nextUsers;
   };
@@ -96,9 +159,11 @@ export function AuthProvider({ children }) {
     if (!user?.id) {
       throw new Error('Silakan masuk ke akun terlebih dahulu.');
     }
-    const result = await updateUserProfile(user.id, profileData);
+    const result = await updateUserProfile(profileData);
     setUser(result.user);
-    setTeamUsers(result.users);
+    if (isAdminOnly(result.user.role)) {
+      refreshUsersList();
+    }
     return result.user;
   };
 
@@ -106,13 +171,14 @@ export function AuthProvider({ children }) {
     if (!user?.id) {
       throw new Error('Silakan masuk ke akun terlebih dahulu.');
     }
-    return changeUserPassword(user.id, passwordData);
+    return changeUserPassword(passwordData);
   };
 
   const logout = () => {
     logoutUser();
     setUser(null);
     setToken(null);
+    setTeamUsers([]);
     setAuthError('');
   };
 
@@ -125,6 +191,7 @@ export function AuthProvider({ children }) {
         authError,
         teamUsers,
         clearAuthError,
+        refreshUsersList,
         register,
         login,
         loginAsDemo,

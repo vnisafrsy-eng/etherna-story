@@ -34,6 +34,7 @@ export default function PilihJadwal({
   const [selectedSlots, setSelectedSlots] = useState([]);
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const selectedPackage =
     packages.find((p) => p.id === selectedPackageId) || null;
@@ -78,7 +79,7 @@ export default function PilihJadwal({
   const pricePerHour = selectedPackage?.pricePerHour || HOURLY_RATE;
   const totalPayment = durationHours * pricePerHour;
 
-  const handleProceed = () => {
+  const handleProceed = async () => {
     if (!selectedPackage) {
       setErrorMsg('Silakan pilih paket foto terlebih dahulu pada Langkah 1.');
       return;
@@ -91,12 +92,20 @@ export default function PilihJadwal({
       setErrorMsg('Silakan pilih minimal 1 jam pemotretan terlebih dahulu.');
       return;
     }
-    onConfirmBooking({
-      packageId: selectedPackage.id,
-      dateStr: selectedDate,
-      slotIds: selectedSlots,
-      notes,
-    });
+    setErrorMsg('');
+    setSubmitting(true);
+    try {
+      await onConfirmBooking({
+        packageId: selectedPackage.id,
+        dateStr: selectedDate,
+        slotIds: selectedSlots,
+        notes,
+      });
+    } catch (err) {
+      setErrorMsg(err?.message || 'Gagal membuat pesanan. Silakan coba lagi.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -418,9 +427,10 @@ export default function PilihJadwal({
             <button
               type="button"
               onClick={handleProceed}
-              className="w-full py-3.5 px-4 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+              disabled={submitting}
+              className="w-full py-3.5 px-4 rounded-lg bg-[#4A3222] hover:bg-[#362317] disabled:opacity-60 text-[#FFFFFF] text-sm font-semibold transition-colors flex items-center justify-center gap-2"
             >
-              <span>Lanjut ke Pembayaran</span>
+              <span>{submitting ? 'Menyimpan Pesanan...' : 'Lanjut ke Pembayaran'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

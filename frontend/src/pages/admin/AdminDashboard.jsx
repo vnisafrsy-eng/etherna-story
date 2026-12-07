@@ -27,7 +27,10 @@ import {
   formatSlotRange,
   getTodayDateString,
 } from '../../utils/bookingUtils';
-import { compressImageFileToDataUrl } from '../../utils/imageUtils';
+import {
+  compressImageFileToDataUrl,
+  sanitizeExternalHref,
+} from '../../utils/imageUtils';
 import { useBooking } from '../../context/BookingContext';
 import Profile from '../pelanggan/Profile';
 
@@ -35,7 +38,7 @@ export default function AdminDashboard({
   onBackToCustomer,
   onLogout,
 }) {
-  const { user, teamUsers, changeUserRole, deleteUser, logout } = useAuth();
+  const { user, teamUsers, refreshUsersList, changeUserRole, deleteUser, logout } = useAuth();
   const {
     orders,
     packages,
@@ -45,7 +48,6 @@ export default function AdminDashboard({
     toggleBlockedSlot,
     openScheduleRange,
     updatePackage,
-    updatePackageImage,
     updateSitePhotos,
     resetSitePhotos,
   } = useBooking();
@@ -83,12 +85,22 @@ export default function AdminDashboard({
   const [confirmDeleteUserId, setConfirmDeleteUserId] = useState(null);
   const [userActionNotice, setUserActionNotice] = useState({ type: '', text: '' });
 
+  const isAdminOnly = ['admin', 'admin & fotografer'].includes(
+    String(user?.role || '').toLowerCase()
+  );
+
+  const [scheduleActionError, setScheduleActionError] = useState('');
+
   const menuItems = [
     { id: 'jadwal', label: 'Jadwal Foto Hari Ini', icon: CalendarClock },
     { id: 'slot', label: 'Atur Jam Buka Studio', icon: Clock },
     { id: 'laporan', label: 'Laporan Pemasukan', icon: Wallet },
-    { id: 'paket', label: 'Paket & Foto', icon: Package },
-    { id: 'akun', label: 'Kelola Akun', icon: Users },
+    ...(isAdminOnly
+      ? [
+          { id: 'paket', label: 'Paket & Foto', icon: Package },
+          { id: 'akun', label: 'Kelola Akun', icon: Users },
+        ]
+      : []),
   ];
 
   // Filter & urutkan antrean pemotretan hari-H dari pagi ke malam
@@ -142,17 +154,27 @@ export default function AdminDashboard({
     0
   );
 
-  const handleMarkDone = (order) => {
+  const handleMarkDone = async (order) => {
+    setScheduleActionError('');
     const linkValue = driveDrafts[order.id] ?? order.driveLink ?? '';
-    markOrderCompleted(order.id, linkValue);
+    try {
+      await markOrderCompleted(order.id, linkValue);
+    } catch (err) {
+      setScheduleActionError(err?.message || 'Gagal menyelesaikan sesi foto.');
+    }
   };
 
-  const handleAutoOpenSchedule = () => {
-    const days = openScheduleRange(rangeFrom, rangeTo);
-    setAutoOpenNotice(
-      `Berhasil membuka 16 pilihan jam (08.00 - 24.00 WIB) untuk ${days} hari tanpa mengubah jadwal yang sudah dipesan.`
-    );
-    setTimeout(() => setAutoOpenNotice(''), 4000);
+  const handleAutoOpenSchedule = async () => {
+    setAutoOpenNotice('');
+    try {
+      await openScheduleRange(rangeFrom, rangeTo);
+      setAutoOpenNotice(
+        'Berhasil membuka 16 pilihan jam (08.00 - 24.00 WIB) untuk rentang tanggal tersebut tanpa menimpa jadwal yang sudah dipesan.'
+      );
+      setTimeout(() => setAutoOpenNotice(''), 4000);
+    } catch (err) {
+      setAutoOpenNotice(err?.message || 'Gagal membuka jadwal otomatis.');
+    }
   };
 
   const handleDownloadCsv = () => {
@@ -194,27 +216,27 @@ export default function AdminDashboard({
     setShowExportMenu(false);
   };
 
-  const handleSavePackageUnified = (pkg) => {
+  const handleSavePackageUnified = async (pkg) => {
     setPhotoError('');
     const rawPrice = priceDrafts[pkg.id] ?? pkg.pricePerHour;
     const numericPrice = Math.max(0, Number(rawPrice) || 0);
     const nextImg = packageImageDrafts[pkg.id] ?? pkg.image;
     try {
-      updatePackage(pkg.id, { pricePerHour: numericPrice });
-      updatePackageImage(pkg.id, nextImg);
+      await updatePackage(pkg.id, { pricePerHour: numericPrice, image: nextImg });
       setPhotoSavedKey(pkg.id);
       setTimeout(() => setPhotoSavedKey(''), 2200);
-    } catch {
+    } catch (err) {
       setPhotoError(
-        'Ukuran foto terlalu besar untuk disimpan. Coba foto yang lebih kecil atau pakai link URL.'
+        err?.message ||
+          'Gagal menyimpan perubahan paket. Coba gambar lebih kecil atau link URL yang valid.'
       );
     }
   };
 
-  const handleConfirmDeleteUser = (account) => {
+  const handleConfirmDeleteUser = async (account) => {
     setUserActionNotice({ type: '', text: '' });
     try {
-      deleteUser(account.id);
+      await deleteUser(account.id);
       setConfirmDeleteUserId(null);
       setUserActionNotice({
         type: 'success',
@@ -226,6 +248,23 @@ export default function AdminDashboard({
       setUserActionNotice({
         type: 'error',
         text: err?.message || 'Gagal menghapus akun pengguna.',
+      });
+    }
+  };
+
+  const handleRoleChange = async (accountId, nextRole) => {
+    setUserActionNotice({ type: '', text: '' });
+    try {
+      await changeUserRole(accountId, nextRole);
+      setUserActionNotice({
+        type: 'success',
+        text: 'Peran akun berhasil diperbarui.',
+      });
+      setTimeout(() => setUserActionNotice({ type: '', text: '' }), 2500);
+    } catch (err) {
+      setUserActionNotice({
+        type: 'error',
+        text: err?.message || 'Gagal mengubah peran akun.',
       });
     }
   };
@@ -254,7 +293,7 @@ export default function AdminDashboard({
     }
   };
 
-  const handleSaveHeroPhoto = () => {
+  const handleSaveHeroPhoto = async () => {
     setPhotoError('');
     const nextHeroImg =
       (heroImageDraft ?? sitePhotos?.heroImage ?? '').trim() ||
@@ -264,22 +303,29 @@ export default function AdminDashboard({
       'Etherna Story Studio • Senopati & Area Kampus';
 
     try {
-      updateSitePhotos({ heroImage: nextHeroImg, heroCaption: nextCaption });
+      await updateSitePhotos({ heroImage: nextHeroImg, heroCaption: nextCaption });
       setPhotoSavedKey('hero');
       setTimeout(() => setPhotoSavedKey(''), 2200);
-    } catch {
-      setPhotoError('Ukuran foto terlalu besar untuk disimpan. Coba foto yang lebih kecil atau pakai link URL.');
+    } catch (err) {
+      setPhotoError(
+        err?.message ||
+          'Gagal menyimpan foto beranda. Coba gambar lebih kecil atau link URL yang valid.'
+      );
     }
   };
 
-  const handleResetAllPhotos = () => {
+  const handleResetAllPhotos = async () => {
     setPhotoError('');
-    resetSitePhotos();
-    setHeroImageDraft(null);
-    setHeroCaptionDraft(null);
-    setPackageImageDrafts({});
-    setPhotoSavedKey('reset');
-    setTimeout(() => setPhotoSavedKey(''), 2200);
+    try {
+      await resetSitePhotos();
+      setHeroImageDraft(null);
+      setHeroCaptionDraft(null);
+      setPackageImageDrafts({});
+      setPhotoSavedKey('reset');
+      setTimeout(() => setPhotoSavedKey(''), 2200);
+    } catch (err) {
+      setPhotoError(err?.message || 'Gagal mengembalikan foto awal.');
+    }
   };
 
   const dateTabs = useMemo(() => {
@@ -315,7 +361,12 @@ export default function AdminDashboard({
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveMenu(item.id)}
+                  onClick={() => {
+                    setActiveMenu(item.id);
+                    if (item.id === 'akun') {
+                      refreshUsersList();
+                    }
+                  }}
                   className={`w-full flex items-center gap-3 px-5 py-3 text-sm transition-colors text-left border-l-4 ${
                     isActive
                       ? 'bg-[#5D402D] border-[#B67E3B] text-[#FFFFFF] font-semibold'
@@ -473,6 +524,15 @@ export default function AdminDashboard({
               </div>
 
               {/* Daftar Kartu Antrean Pemotretan Hari-H */}
+              {scheduleActionError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800"
+                >
+                  {scheduleActionError}
+                </div>
+              )}
+
               <div className="space-y-4">
                 {dailyQueue.length === 0 ? (
                   <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-10 text-center space-y-2">
@@ -541,7 +601,7 @@ export default function AdminDashboard({
                         {isCompleted ? (
                           <div className="flex flex-wrap items-center gap-3 shrink-0">
                             <a
-                              href={order.driveLink || 'https://drive.google.com'}
+                              href={sanitizeExternalHref(order.driveLink)}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-semibold text-[#4A3222]"
@@ -1374,7 +1434,7 @@ export default function AdminDashboard({
                                   aria-label={`Ubah peran untuk ${account.name}`}
                                   value={normalizedRole}
                                   onChange={(e) =>
-                                    changeUserRole(account.id, e.target.value)
+                                    handleRoleChange(account.id, e.target.value)
                                   }
                                   className="rounded-lg border border-[#E4D7C8] bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-[#261A12] focus:border-[#4A3222] focus:outline-none"
                                 >

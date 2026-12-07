@@ -94,7 +94,7 @@ function AppShell() {
     navigateTo('pilih-jadwal');
   };
 
-  const handleConfirmBooking = (draft) => {
+  const handleConfirmBooking = async (draft) => {
     if (!user) {
       setPendingBookingDraft(draft);
       setIntendedPage('reservasi');
@@ -106,12 +106,12 @@ function AppShell() {
       return;
     }
 
-    const created = createBooking({ ...draft, user });
+    const created = await createBooking({ ...draft, user });
     setPendingPaymentOrderId(created.id);
     navigateTo('reservasi');
   };
 
-  const handleAuthSuccess = (authenticatedUser) => {
+  const handleAuthSuccess = async (authenticatedUser) => {
     setAuthNotice('');
 
     // Jika yang baru login adalah Admin/Fotografer -> langsung kunci di halaman Admin
@@ -124,15 +124,22 @@ function AppShell() {
 
     // Jika Pelanggan yang login dan punya draf pesanan tertunda
     if (pendingBookingDraft) {
-      const created = createBooking({
-        ...pendingBookingDraft,
-        user: authenticatedUser,
-      });
-      setPendingBookingDraft(null);
-      setIntendedPage(null);
-      setPendingPaymentOrderId(created.id);
-      setCurrentPage('reservasi');
-      return;
+      try {
+        const created = await createBooking({
+          ...pendingBookingDraft,
+          user: authenticatedUser,
+        });
+        setPendingBookingDraft(null);
+        setIntendedPage(null);
+        setPendingPaymentOrderId(created.id);
+        setCurrentPage('reservasi');
+        return;
+      } catch {
+        setPendingBookingDraft(null);
+        setIntendedPage(null);
+        setCurrentPage('pilih-jadwal');
+        return;
+      }
     }
 
     // Arahkan kembali ke halaman tujuan awal sebelum diminta login (mis. pilih-jadwal atau reservasi)

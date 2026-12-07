@@ -7,13 +7,48 @@ import {
   updateStory,
   deleteStory,
 } from '../controllers/storyController.js';
+import { AuthController } from '../controllers/authController.js';
+import { StudioController } from '../controllers/studioController.js';
+import {
+  optionalAuth,
+  requireAdmin,
+  requireAuth,
+  requireStaff,
+} from '../middlewares/authMiddleware.js';
 
 const router = express.Router();
 
-// Health check endpoint
+// Health check
 router.get('/health', getHealth);
 
-// Stories CRUD endpoints
+// Auth & Profil
+router.post('/auth/register', AuthController.register);
+router.post('/auth/login', AuthController.login);
+router.get('/auth/me', requireAuth, AuthController.me);
+router.put('/auth/profile', requireAuth, AuthController.updateProfile);
+router.put('/auth/password', requireAuth, AuthController.changePassword);
+
+// Manajemen Akun (khusus Admin)
+router.get('/users', requireAuth, requireAdmin, AuthController.listUsers);
+router.patch('/users/:id/role', requireAuth, requireAdmin, AuthController.updateUserRole);
+router.delete('/users/:id', requireAuth, requireAdmin, AuthController.deleteUser);
+
+// Data Studio, Paket, Foto, & Slot
+router.get('/studio/bootstrap', optionalAuth, StudioController.getBootstrap);
+router.put('/packages/:id', requireAuth, requireAdmin, StudioController.updatePackage);
+router.put('/site-photos', requireAuth, requireAdmin, StudioController.updateSitePhotos);
+router.post('/site-photos/reset', requireAuth, requireAdmin, StudioController.resetSitePhotos);
+router.post('/slots/toggle', requireAuth, requireStaff, StudioController.toggleSlot);
+router.post('/slots/open-range', requireAuth, requireStaff, StudioController.openScheduleRange);
+
+// Pemesanan & Penyelesaian Sesi Foto
+router.post('/orders', requireAuth, StudioController.createOrder);
+router.post('/orders/:id/pay', requireAuth, StudioController.payOrder);
+router.post('/orders/:id/cancel', requireAuth, StudioController.cancelOrder);
+router.patch('/orders/:id/drive-link', requireAuth, requireStaff, StudioController.updateDriveLink);
+router.patch('/orders/:id/complete', requireAuth, requireStaff, StudioController.completeOrder);
+
+// Legacy Stories endpoints
 router.get('/stories', getStories);
 router.get('/stories/:id', getStoryById);
 router.post('/stories', createStory);

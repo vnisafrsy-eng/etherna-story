@@ -1,3 +1,17 @@
+export function sanitizeExternalHref(rawUrl, fallback = 'https://drive.google.com') {
+  const val = String(rawUrl || '').trim();
+  if (!val) return fallback;
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return val;
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export function compressImageFileToDataUrl(file, maxWidth = 1200, quality = 0.82) {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith('image/')) {

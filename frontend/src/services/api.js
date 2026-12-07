@@ -1,31 +1,54 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+export const API_BASE_URL =
+  import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+
+const TOKEN_KEY = 'etherna_auth_token';
+
+export async function apiRequest(path, options = {}) {
+  const token = localStorage.getItem(TOKEN_KEY);
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {}),
+  };
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error(
+      'Tidak dapat terhubung ke server backend. Pastikan server berjalan di port 5000.'
+    );
+  }
+
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    // Abaikan jika respons bukan JSON
+  }
+
+  if (!response.ok) {
+    const err = new Error(
+      data?.message || `Permintaan gagal dengan status ${response.status}`
+    );
+    err.status = response.status;
+    throw err;
+  }
+
+  return data;
+}
 
 export const apiService = {
-  // Test connection to backend
-  async checkHealth() {
-    try {
-      const response = await fetch(`${API_BASE_URL}/health`);
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      return await response.json();
-    } catch (error) {
-      console.error('API checkHealth error:', error);
-      throw error;
-    }
+  checkHealth() {
+    return apiRequest('/health');
   },
-
-  // Get sample data / stories
-  async getStories() {
-    try {
-      const response = await fetch(`${API_BASE_URL}/stories`);
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      return await response.json();
-    } catch (error) {
-      console.error('API getStories error:', error);
-      throw error;
-    }
+  getStories() {
+    return apiRequest('/stories');
   },
 };
