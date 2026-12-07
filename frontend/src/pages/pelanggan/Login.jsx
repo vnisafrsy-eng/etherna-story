@@ -311,20 +311,27 @@ export default function Login({
             <p className="text-[11px] text-[#6E5A4C] text-center">
               Atau coba langsung dengan akun contoh:
             </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => handleQuickDemo('customer')}
-                className="py-2 px-3 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-medium text-[#261A12]"
+                className="py-2 px-2.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-medium text-[#261A12]"
               >
-                Demo Pelanggan
+                Pelanggan
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickDemo('admin')}
-                className="py-2 px-3 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-medium text-[#261A12]"
+                className="py-2 px-2.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-medium text-[#261A12]"
               >
-                Demo Admin Studio
+                Admin
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickDemo('fotografer')}
+                className="py-2 px-2.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-medium text-[#261A12]"
+              >
+                Fotografer
               </button>
             </div>
           </div>

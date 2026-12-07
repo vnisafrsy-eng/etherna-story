@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import LandingPage from './pages/LandingPage';
@@ -6,6 +6,7 @@ import PilihJadwal from './pages/pelanggan/PilihJadwal';
 import DashboardPelanggan from './pages/pelanggan/Dashboard';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import Login from './pages/pelanggan/Login';
+import Profile from './pages/pelanggan/Profile';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { BookingProvider, useBooking } from './context/BookingContext';
 
@@ -34,23 +35,20 @@ function AppShell() {
 
   const userIsAdmin = isAdminRole(user);
 
-  // Penjaga otomatis setiap kali status login (user) atau halaman berubah
-  useEffect(() => {
-    // 1. Jika yang login adalah Admin/Fotografer -> paksa selalu di halaman 'admin'
-    if (user && userIsAdmin && currentPage !== 'admin') {
-      setCurrentPage('admin');
-      return;
+  // Tentukan halaman efektif secara langsung sesuai peran user (tanpa cascading render)
+  const effectivePage = (() => {
+    if (user && userIsAdmin) {
+      return currentPage === 'profil' ? 'profil' : 'admin';
     }
-
-    // 2. Jika bukan Admin (Pelanggan atau belum login) mencoba masuk 'admin' -> tolak & kembalikan
     if (!userIsAdmin && currentPage === 'admin') {
-      setCurrentPage(user ? 'reservasi' : 'katalog');
+      return user ? 'reservasi' : 'katalog';
     }
-  }, [user, userIsAdmin, currentPage]);
+    return currentPage;
+  })();
 
   // Fungsi navigasi terpusat dengan proteksi role
   const navigateTo = (targetPage) => {
-    if (user && userIsAdmin) {
+    if (user && userIsAdmin && targetPage !== 'admin' && targetPage !== 'profil') {
       setCurrentPage('admin');
       return;
     }
@@ -111,7 +109,7 @@ function AppShell() {
   };
 
   // 1. Tampilan Login / Register
-  if (currentPage === 'login') {
+  if (effectivePage === 'login') {
     return (
       <Login
         initialMode={authInitialMode}
@@ -126,6 +124,18 @@ function AppShell() {
 
   // 2. Tampilan Khusus Admin & Fotografer (Hanya render jika user memang Admin/Fotografer)
   if (user && userIsAdmin) {
+    if (effectivePage === 'profil') {
+      return (
+        <div className="min-h-screen bg-[#FAF6F0] text-[#261A12] px-4 sm:px-6 lg:px-8 py-8 font-sans">
+          <Profile
+            key={user.id}
+            onBack={() => setCurrentPage('admin')}
+            onOpenAuth={() => handleOpenAuth('login')}
+          />
+        </div>
+      );
+    }
+
     return (
       <AdminDashboard
         onLogout={() => {
@@ -140,7 +150,7 @@ function AppShell() {
   return (
     <div className="min-h-screen bg-[#FAF6F0] text-[#261A12] flex flex-col font-sans">
       <Navbar
-        activeTab={currentPage}
+        activeTab={effectivePage}
         setActiveTab={(tab) => {
           if (tab === 'pilih-jadwal') {
             setSelectedPackageId(''); // Reset paket jika klik langsung dari menu Navbar
@@ -151,7 +161,7 @@ function AppShell() {
       />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
-        {currentPage === 'katalog' && (
+        {effectivePage === 'katalog' && (
           <LandingPage
             onSelectPackage={handleSelectPackageFromLanding}
             onGoToBooking={() => {
@@ -161,7 +171,7 @@ function AppShell() {
           />
         )}
 
-        {currentPage === 'pilih-jadwal' && (
+        {effectivePage === 'pilih-jadwal' && (
           <PilihJadwal
             key={selectedPackageId || 'empty'}
             initialPackageId={selectedPackageId}
@@ -169,7 +179,7 @@ function AppShell() {
           />
         )}
 
-        {currentPage === 'reservasi' && (
+        {effectivePage === 'reservasi' && (
           <DashboardPelanggan
             onOpenPilihJadwal={() => {
               setSelectedPackageId('');
@@ -177,6 +187,14 @@ function AppShell() {
             }}
             initialPaymentOrderId={pendingPaymentOrderId}
             onClearInitialPayment={() => setPendingPaymentOrderId(null)}
+          />
+        )}
+
+        {effectivePage === 'profil' && (
+          <Profile
+            key={user?.id || 'guest'}
+            onBack={() => navigateTo(user ? 'reservasi' : 'katalog')}
+            onOpenAuth={() => handleOpenAuth('login')}
           />
         )}
       </main>

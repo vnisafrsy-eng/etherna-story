@@ -217,7 +217,11 @@ export function loginDemoAccount(roleType = 'customer') {
   clearAuthStorage();
   const users = getRegistry();
   const targetEmail =
-    roleType === 'admin' ? 'uda@ethernastory.id' : 'siti@mahasiswa.ac.id';
+    roleType === 'admin'
+      ? 'uda@ethernastory.id'
+      : roleType === 'fotografer'
+        ? 'arisudana@ethernastory.id'
+        : 'siti@mahasiswa.ac.id';
   const matched = users.find((u) => u.email === targetEmail) || DEFAULT_USERS[0];
 
   const safeUser = sanitizeUser(matched);
@@ -229,4 +233,82 @@ export function loginDemoAccount(roleType = 'customer') {
 
 export function logoutUser() {
   clearAuthStorage();
+}
+
+export async function updateUserProfile(userId, { name, email, phone, avatar }) {
+  const cleanName = (name || '').trim();
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanPhone = (phone || '').trim();
+  const cleanAvatar = (avatar || '').trim();
+
+  if (!cleanName) {
+    throw new Error('Nama lengkap wajib diisi.');
+  }
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Masukkan alamat email yang valid.');
+  }
+
+  const users = getRegistry();
+  const currentIndex = users.findIndex((u) => u.id === userId);
+  if (currentIndex === -1) {
+    throw new Error('Akun tidak ditemukan.');
+  }
+
+  const duplicate = users.find(
+    (u) => u.id !== userId && u.email.toLowerCase() === cleanEmail
+  );
+  if (duplicate) {
+    throw new Error('Email tersebut sudah dipakai akun lain.');
+  }
+
+  const updatedRecord = {
+    ...users[currentIndex],
+    name: cleanName,
+    email: cleanEmail,
+    phone: cleanPhone,
+    avatar: cleanAvatar,
+  };
+
+  const nextUsers = [...users];
+  nextUsers[currentIndex] = updatedRecord;
+  saveRegistry(nextUsers);
+
+  const safeUser = sanitizeUser(updatedRecord);
+  const current = getStoredSession();
+  if (current.user && current.user.id === userId) {
+    localStorage.setItem(USER_KEY, JSON.stringify(safeUser));
+  }
+
+  return { user: safeUser, users: nextUsers.map(sanitizeUser) };
+}
+
+export async function changeUserPassword(userId, { currentPassword, newPassword }) {
+  if (!currentPassword) {
+    throw new Error('Masukkan kata sandi saat ini terlebih dahulu.');
+  }
+  if (!newPassword || newPassword.length < 6) {
+    throw new Error('Kata sandi baru minimal 6 karakter.');
+  }
+  if (currentPassword === newPassword) {
+    throw new Error('Kata sandi baru harus berbeda dari kata sandi saat ini.');
+  }
+
+  const users = getRegistry();
+  const currentIndex = users.findIndex((u) => u.id === userId);
+  if (currentIndex === -1) {
+    throw new Error('Akun tidak ditemukan.');
+  }
+
+  if (users[currentIndex].password !== currentPassword) {
+    throw new Error('Kata sandi saat ini tidak sesuai.');
+  }
+
+  const nextUsers = [...users];
+  nextUsers[currentIndex] = {
+    ...users[currentIndex],
+    password: newPassword,
+  };
+  saveRegistry(nextUsers);
+
+  return true;
 }

@@ -1,5 +1,6 @@
 import { createContext, useContext, useState } from 'react';
 import {
+  changeUserPassword,
   clearAuthStorage,
   getStoredSession,
   listRegisteredUsers,
@@ -8,6 +9,7 @@ import {
   logoutUser,
   registerUser,
   updateRegisteredUserRole,
+  updateUserProfile,
 } from '../services/authService';
 
 const AuthContext = createContext(null);
@@ -83,6 +85,23 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const updateProfile = async (profileData) => {
+    if (!user?.id) {
+      throw new Error('Silakan masuk ke akun terlebih dahulu.');
+    }
+    const result = await updateUserProfile(user.id, profileData);
+    setUser(result.user);
+    setTeamUsers(result.users);
+    return result.user;
+  };
+
+  const changePassword = async (passwordData) => {
+    if (!user?.id) {
+      throw new Error('Silakan masuk ke akun terlebih dahulu.');
+    }
+    return changeUserPassword(user.id, passwordData);
+  };
+
   const logout = () => {
     logoutUser();
     setUser(null);
@@ -103,6 +122,8 @@ export function AuthProvider({ children }) {
         login,
         loginAsDemo,
         changeUserRole,
+        updateProfile,
+        changePassword,
         logout,
       }}
     >

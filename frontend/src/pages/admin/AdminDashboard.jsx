@@ -13,6 +13,7 @@ import {
   Printer,
   Calendar,
   ExternalLink,
+  User,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -23,8 +24,12 @@ import {
   getTodayDateString,
 } from '../../utils/bookingUtils';
 import { useBooking } from '../../context/BookingContext';
+import Profile from '../pelanggan/Profile';
 
-export default function AdminDashboard({ onBackToCustomer }) {
+export default function AdminDashboard({
+  onBackToCustomer,
+  onLogout,
+}) {
   const { user, teamUsers, changeUserRole, logout } = useAuth();
   const {
     orders,
@@ -181,7 +186,9 @@ export default function AdminDashboard({ onBackToCustomer }) {
   }, [today]);
 
   const activeMenuTitle =
-    menuItems.find((m) => m.id === activeMenu)?.label || 'Panel Studio';
+    activeMenu === 'profil'
+      ? 'Edit Profil & Kata Sandi'
+      : menuItems.find((m) => m.id === activeMenu)?.label || 'Panel Studio';
 
   return (
     <div className="min-h-screen bg-[#FAF6F0] flex flex-col lg:flex-row font-sans text-[#261A12]">
@@ -223,8 +230,8 @@ export default function AdminDashboard({ onBackToCustomer }) {
         </div>
 
         {/* Bagian Bawah Sidebar: Profil User + Tombol Keluar */}
-        <div className="p-5 border-t border-white/15 space-y-3">
-          <div className="space-y-0.5">
+        <div className="p-5 border-t border-white/15 space-y-2.5">
+          <div className="space-y-0.5 pb-1">
             <p className="text-xs font-semibold text-[#FFFFFF] truncate">
               {user?.name || 'Uda Admin'} / {user?.role || 'Fotografer'}
             </p>
@@ -235,9 +242,23 @@ export default function AdminDashboard({ onBackToCustomer }) {
 
           <button
             type="button"
+            onClick={() => setActiveMenu('profil')}
+            className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+              activeMenu === 'profil'
+                ? 'bg-[#B67E3B] text-[#261A12]'
+                : 'bg-white/10 hover:bg-white/20 text-[#FFFFFF]'
+            }`}
+          >
+            <User className="w-3.5 h-3.5" strokeWidth={1.75} />
+            Edit Profil &amp; Sandi
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               logout();
-              onBackToCustomer();
+              if (onLogout) onLogout();
+              else if (onBackToCustomer) onBackToCustomer();
             }}
             className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-white/25 text-xs font-semibold text-[#FFFFFF] hover:bg-white/10 transition-colors"
           >
@@ -257,18 +278,36 @@ export default function AdminDashboard({ onBackToCustomer }) {
             <span className="font-semibold text-[#261A12]">{activeMenuTitle}</span>
           </div>
 
-          <button
-            type="button"
-            onClick={onBackToCustomer}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E4D7C8] bg-[#FFFFFF] hover:bg-[#FAF6F0] text-xs font-semibold text-[#261A12] transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Lihat Tampilan Pelanggan
-          </button>
+          {onBackToCustomer ? (
+            <button
+              type="button"
+              onClick={onBackToCustomer}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E4D7C8] bg-[#FFFFFF] hover:bg-[#FAF6F0] text-xs font-semibold text-[#261A12] transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Lihat Tampilan Pelanggan
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setActiveMenu('profil')}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E4D7C8] bg-[#FFFFFF] hover:bg-[#FAF6F0] text-xs font-semibold text-[#261A12] transition-colors"
+            >
+              <User className="w-3.5 h-3.5" />
+              {user?.email || 'Profil Saya'}
+            </button>
+          )}
         </header>
 
         {/* Konten Halaman (Desktop 1440x900 lega & tenang) */}
         <main className="flex-1 p-6 lg:p-10 max-w-6xl w-full space-y-8">
+          {activeMenu === 'profil' && (
+            <Profile
+              key={user?.id || 'studio-profile'}
+              onBack={() => setActiveMenu('jadwal')}
+            />
+          )}
+
           {/* =========================================================
               TAMPILAN 1: JADWAL FOTO HARI INI & PENYELESAIAN SESI HARI-H
           ========================================================= */}
