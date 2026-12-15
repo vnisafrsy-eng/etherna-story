@@ -18,7 +18,7 @@ export default function Login({
   onAuthSuccess = () => {},
   onBack = () => {},
 }) {
-  const { register, login, loginAsDemo, authError, clearAuthError } = useAuth();
+  const { register, login, authError, clearAuthError } = useAuth();
 
   const [mode, setMode] = useState(initialMode); // 'login' | 'register'
   const [showPassword, setShowPassword] = useState(false);
@@ -74,20 +74,6 @@ export default function Login({
       onAuthSuccess(authenticatedUser);
     } catch (err) {
       setLocalError(err?.message || 'Terjadi kesalahan. Silakan coba lagi.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleQuickDemo = async (roleType) => {
-    setLocalError('');
-    clearAuthError();
-    setSubmitting(true);
-    try {
-      const demoUser = await loginAsDemo(roleType);
-      onAuthSuccess(demoUser);
-    } catch (err) {
-      setLocalError(err?.message || 'Gagal masuk ke akun demo.');
     } finally {
       setSubmitting(false);
     }
@@ -319,41 +305,6 @@ export default function Login({
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
-
-          {/* Opsi cepat untuk demo/preview (hanya tampil saat development) */}
-          {import.meta.env.DEV && (
-            <div className="pt-4 border-t border-[#E4D7C8] space-y-2.5">
-              <p className="text-[11px] text-[#6E5A4C] text-center">
-                Atau coba langsung dengan akun contoh (Mode Dev):
-              </p>
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => handleQuickDemo('customer')}
-                  className="py-2 px-2.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-medium text-[#261A12]"
-                >
-                  Pelanggan
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => handleQuickDemo('admin')}
-                  className="py-2 px-2.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-medium text-[#261A12]"
-                >
-                  Admin
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => handleQuickDemo('fotografer')}
-                  className="py-2 px-2.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-medium text-[#261A12]"
-                >
-                  Fotografer
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </div>

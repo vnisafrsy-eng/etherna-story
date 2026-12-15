@@ -100,17 +100,6 @@ export async function loginUser({ email, password }) {
   return { user: safeUser, token: res.token };
 }
 
-export async function loginDemoAccount(roleType = 'customer') {
-  const credentials =
-    roleType === 'admin'
-      ? { email: 'uda@ethernastory.id', password: 'Studio123!' }
-      : roleType === 'fotografer'
-        ? { email: 'arisudana@ethernastory.id', password: 'Studio123!' }
-        : { email: 'siti@mahasiswa.ac.id', password: 'Password123!' };
-
-  return loginUser(credentials);
-}
-
 export function logoutUser() {
   clearAuthStorage();
 }

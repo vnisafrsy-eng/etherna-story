@@ -1,5 +1,12 @@
+import fs from 'fs/promises';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { pool, ensureDatabaseExists } from '../config/db.js';
 import { hashPassword } from '../utils/security.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const SITE_PHOTOS_FILE = path.resolve(__dirname, '../data/site-photos.json');
 
 export const DEFAULT_PACKAGES = [
   {
@@ -39,14 +46,43 @@ export const DEFAULT_SITE_PHOTOS = {
   heroCaption: 'Etherna Story Studio • Senopati & Area Kampus',
 };
 
+function dbRoleToUi(dbRole) {
+  const r = String(dbRole || '').toLowerCase();
+  if (r === 'admin') return 'Admin';
+  if (r === 'photographer' || r === 'fotografer') return 'Fotografer';
+  return 'Pelanggan';
+}
+
+function uiRoleToDb(uiRole) {
+  const r = String(uiRole || '').toLowerCase();
+  if (r === 'admin' || r === 'admin & fotografer') return 'admin';
+  if (r === 'fotografer' || r === 'photographer') return 'photographer';
+  return 'customer';
+}
+
+export function slotIdToTimes(slotId) {
+  const startHour = 7 + Number(slotId); // slot 1 = 08:00, slot 16 = 23:00
+  const endHour = startHour + 1;
+  const pad = (h) => String(h).padStart(2, '0');
+  return {
+    startTime: `${pad(startHour)}:00:00`,
+    endTime: endHour === 24 ? '23:59:59' : `${pad(endHour)}:00:00`,
+  };
+}
+
+export function startTimeToSlotId(startTime) {
+  const hour = Number(String(startTime || '08:00:00').slice(0, 2));
+  return hour - 7;
+}
+
 function sanitizeUserRow(row) {
   if (!row) return null;
   return {
-    id: row.id,
+    id: String(row.user_id),
     name: row.name,
     email: row.email,
     phone: row.phone || '',
-    role: row.role || 'Pelanggan',
+    role: dbRoleToUi(row.role),
     avatar: row.avatar || '',
   };
 }
@@ -63,290 +99,385 @@ function parseJsonField(val, fallback) {
   return fallback;
 }
 
-function mapPackageRow(row) {
+function mapServiceRow(row) {
+  const slug =
+    row.slug ||
+    (String(row.service_name || '').toLowerCase().includes('sidang')
+      ? 'sidang'
+      : 'wisuda');
+  const def = DEFAULT_PACKAGES.find((p) => p.id === slug) || DEFAULT_PACKAGES[0];
   return {
-    id: row.id,
-    name: row.name,
-    badge: row.badge,
-    pricePerHour: Number(row.price_per_hour) || 350000,
-    image: row.image,
-    shortDesc: row.short_desc,
-    facilities: parseJsonField(row.facilities, []),
+    id: slug,
+    serviceId: Number(row.service_id),
+    name: row.service_name,
+    badge: row.badge || def.badge,
+    pricePerHour: Math.round(Number(row.price_per_hour) || 350000),
+    image: row.image || def.image,
+    shortDesc: row.description || def.shortDesc,
+    facilities: parseJsonField(row.facilities, def.facilities),
   };
 }
 
-function mapBookingRow(row) {
-  return {
-    id: row.id,
-    userId: row.user_id || '',
-    customerName: row.customer_name,
-    customerEmail: row.customer_email,
-    customerPhone: row.customer_phone || '',
-    packageId: row.package_id,
-    packageName: row.package_name,
-    date: String(row.booking_date).slice(0, 10),
-    slotIds: parseJsonField(row.slot_ids, []),
-    totalHours: Number(row.total_hours) || 0,
-    totalPrice: Number(row.total_price) || 0,
-    notes: row.notes || '',
-    status: row.status,
-    paymentMethod: row.payment_method || '',
-    paidAt: row.paid_at || '',
-    driveLink: row.drive_link || '',
-    createdAt: row.created_label || 'Baru saja',
-  };
+function formatPaidAtLabel(dtStr) {
+  if (!dtStr) return '';
+  const dt = new Date(dtStr.replace(' ', 'T'));
+  if (Number.isNaN(dt.getTime())) return String(dtStr);
+  return (
+    dt.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }) +
+    ', ' +
+    dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) +
+    ' WIB'
+  );
+}
+
+async function ensureColumn(tableName, columnName, columnDef) {
+  const [cols] = await pool.query(
+    `SHOW COLUMNS FROM \`${tableName}\` LIKE ?`,
+    [columnName]
+  );
+  if (cols.length === 0) {
+    await pool.query(
+      `ALTER TABLE \`${tableName}\` ADD COLUMN \`${columnName}\` ${columnDef}`
+    );
+  }
+}
+
+async function ensureUniqueIndex(tableName, indexName, columnsSql) {
+  const [idx] = await pool.query(
+    `SHOW INDEX FROM \`${tableName}\` WHERE Key_name = ?`,
+    [indexName]
+  );
+  if (idx.length === 0) {
+    await pool.query(
+      `ALTER TABLE \`${tableName}\` ADD UNIQUE KEY \`${indexName}\` (${columnsSql})`
+    );
+  }
 }
 
 export const StudioModel = {
   async initAll() {
     await ensureDatabaseExists();
 
+    // Pastikan 8 tabel ERD utama ada (mengikuti skema ERD asli proyek)
     await pool.query(`
-      CREATE TABLE IF NOT EXISTS app_users (
-        id VARCHAR(64) PRIMARY KEY,
-        name VARCHAR(120) NOT NULL,
-        email VARCHAR(160) NOT NULL UNIQUE,
-        phone VARCHAR(30) DEFAULT '',
-        password_hash VARCHAR(255) NOT NULL,
-        role VARCHAR(40) NOT NULL DEFAULT 'Pelanggan',
+      CREATE TABLE IF NOT EXISTS users (
+        user_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        email VARCHAR(255) NOT NULL UNIQUE,
+        password VARCHAR(255) NOT NULL,
+        phone VARCHAR(20) DEFAULT NULL,
+        role ENUM('customer','admin','photographer') NOT NULL DEFAULT 'customer',
         avatar LONGTEXT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
     await pool.query(`
-      CREATE TABLE IF NOT EXISTS studio_packages (
-        id VARCHAR(40) PRIMARY KEY,
-        name VARCHAR(120) NOT NULL,
-        badge VARCHAR(80) NOT NULL,
-        price_per_hour INT NOT NULL,
-        image LONGTEXT NOT NULL,
-        short_desc TEXT NOT NULL,
-        facilities JSON NOT NULL,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+      CREATE TABLE IF NOT EXISTS photographers (
+        photographer_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL UNIQUE,
+        photographer_name VARCHAR(255) NOT NULL,
+        phone VARCHAR(20) DEFAULT NULL,
+        status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_photographers_user FOREIGN KEY (user_id)
+          REFERENCES users(user_id) ON DELETE CASCADE ON UPDATE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
     await pool.query(`
-      CREATE TABLE IF NOT EXISTS site_settings (
-        setting_key VARCHAR(64) PRIMARY KEY,
-        hero_image LONGTEXT NOT NULL,
-        hero_caption VARCHAR(255) NOT NULL
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+      CREATE TABLE IF NOT EXISTS services (
+        service_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        slug VARCHAR(40) NULL UNIQUE,
+        service_name VARCHAR(255) NOT NULL,
+        badge VARCHAR(80) NULL,
+        description TEXT NULL,
+        price_per_hour DECIMAL(12,2) NOT NULL DEFAULT 350000.00,
+        image LONGTEXT NULL,
+        facilities JSON NULL,
+        status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
     await pool.query(`
-      CREATE TABLE IF NOT EXISTS blocked_slots (
+      CREATE TABLE IF NOT EXISTS schedules (
+        schedule_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        photographer_id INT DEFAULT NULL,
+        schedule_date DATE NOT NULL,
+        start_time TIME NOT NULL,
+        end_time TIME NOT NULL,
+        status ENUM('available','booked','unavailable') NOT NULL DEFAULT 'available',
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_schedules_photographer FOREIGN KEY (photographer_id)
+          REFERENCES photographers(photographer_id) ON DELETE SET NULL ON UPDATE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS bookings (
+        booking_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        booking_code VARCHAR(50) NOT NULL UNIQUE,
+        user_id INT NOT NULL,
+        service_id INT NOT NULL,
+        event_type ENUM('graduation','sidang') NOT NULL,
         booking_date DATE NOT NULL,
-        slot_id TINYINT NOT NULL,
-        PRIMARY KEY (booking_date, slot_id)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    `);
-
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS studio_bookings (
-        id VARCHAR(40) PRIMARY KEY,
-        user_id VARCHAR(64) NULL,
-        customer_name VARCHAR(120) NOT NULL,
-        customer_email VARCHAR(160) NOT NULL,
-        customer_phone VARCHAR(30) DEFAULT '',
-        package_id VARCHAR(40) NOT NULL,
-        package_name VARCHAR(120) NOT NULL,
-        booking_date DATE NOT NULL,
-        slot_ids JSON NOT NULL,
-        total_hours INT NOT NULL,
-        total_price INT NOT NULL,
+        start_time TIME NOT NULL,
+        end_time TIME NOT NULL,
+        duration INT NOT NULL DEFAULT 1,
+        price_per_hour DECIMAL(12,2) NOT NULL,
+        total_price DECIMAL(12,2) NOT NULL,
+        booking_status ENUM('pending','confirmed','completed','cancelled') NOT NULL DEFAULT 'pending',
         notes TEXT NULL,
-        status VARCHAR(30) NOT NULL DEFAULT 'unpaid',
-        payment_method VARCHAR(60) DEFAULT '',
-        paid_at VARCHAR(80) DEFAULT '',
         drive_link TEXT NULL,
-        created_label VARCHAR(80) DEFAULT '',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_studio_bookings_user_email (customer_email),
-        INDEX idx_studio_bookings_date (booking_date)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_bookings_user FOREIGN KEY (user_id)
+          REFERENCES users(user_id) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_bookings_service FOREIGN KEY (service_id)
+          REFERENCES services(service_id) ON DELETE RESTRICT ON UPDATE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
     await pool.query(`
-      CREATE TABLE IF NOT EXISTS studio_booking_slots (
-        booking_date DATE NOT NULL,
-        slot_id TINYINT NOT NULL,
-        booking_id VARCHAR(40) NOT NULL,
-        PRIMARY KEY (booking_date, slot_id),
-        CONSTRAINT fk_sbs_booking_id FOREIGN KEY (booking_id)
-          REFERENCES studio_bookings(id) ON DELETE CASCADE
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+      CREATE TABLE IF NOT EXISTS booking_schedules (
+        booking_schedule_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        booking_id INT NOT NULL,
+        schedule_id INT NOT NULL,
+        UNIQUE KEY uq_schedule_booking (schedule_id, booking_id),
+        CONSTRAINT fk_bs_booking FOREIGN KEY (booking_id)
+          REFERENCES bookings(booking_id) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_bs_schedule FOREIGN KEY (schedule_id)
+          REFERENCES schedules(schedule_id) ON DELETE CASCADE ON UPDATE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
-    // Seed default users hanya jika tabel masih kosong
-    const [userCountRows] = await pool.query('SELECT COUNT(*) AS cnt FROM app_users');
-    if (Number(userCountRows[0]?.cnt || 0) === 0) {
-      const seedUsers = [
-        {
-          id: 'admin-studio-1',
-          name: 'Uda Admin',
-          email: 'uda@ethernastory.id',
-          phone: '081122334455',
-          password: 'Studio123!',
-          role: 'Admin',
-        },
-        {
-          id: 'foto-studio-1',
-          name: 'Arisudana',
-          email: 'arisudana@ethernastory.id',
-          phone: '081199887766',
-          password: 'Studio123!',
-          role: 'Fotografer',
-        },
-        {
-          id: 'cust-demo-1',
-          name: 'Siti Rahayu',
-          email: 'siti@mahasiswa.ac.id',
-          phone: '081298765432',
-          password: 'Password123!',
-          role: 'Pelanggan',
-        },
-        {
-          id: 'cust-demo-2',
-          name: 'Rian Saputra',
-          email: 'rian.saputra@kampus.ac.id',
-          phone: '085611223344',
-          password: 'Password123!',
-          role: 'Pelanggan',
-        },
-      ];
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS payments (
+        payment_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        booking_id INT NOT NULL,
+        order_id VARCHAR(100) NOT NULL UNIQUE,
+        payment_method VARCHAR(50) DEFAULT NULL,
+        amount DECIMAL(12,2) NOT NULL,
+        transaction_status VARCHAR(50) NOT NULL DEFAULT 'pending',
+        snap_token VARCHAR(255) NULL,
+        redirect_url TEXT NULL,
+        paid_at DATETIME DEFAULT NULL,
+        expired_at DATETIME DEFAULT NULL,
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_payments_booking FOREIGN KEY (booking_id)
+          REFERENCES bookings(booking_id) ON DELETE CASCADE ON UPDATE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
 
-      for (const u of seedUsers) {
-        await pool.query(
-          `INSERT INTO app_users (id, name, email, phone, password_hash, role, avatar)
-           VALUES (?, ?, ?, ?, ?, ?, '')`,
-          [u.id, u.name, u.email, u.phone, hashPassword(u.password), u.role]
-        );
-      }
-    }
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS transactions (
+        transaction_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        payment_id INT DEFAULT NULL,
+        booking_id INT NOT NULL,
+        transaction_type VARCHAR(50) NOT NULL DEFAULT 'inflow',
+        amount DECIMAL(12,2) NOT NULL,
+        transaction_date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        description TEXT NULL,
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_transactions_booking FOREIGN KEY (booking_id)
+          REFERENCES bookings(booking_id) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_transactions_payment FOREIGN KEY (payment_id)
+          REFERENCES payments(payment_id) ON DELETE SET NULL ON UPDATE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
 
-    // Seed default packages jika kosong
-    const [pkgCountRows] = await pool.query('SELECT COUNT(*) AS cnt FROM studio_packages');
-    if (Number(pkgCountRows[0]?.cnt || 0) === 0) {
+    // Pastikan kolom pelengkap UI tersedia pada tabel ERD asli tanpa merusak kolom asli
+    await ensureColumn('users', 'avatar', 'LONGTEXT NULL');
+    await ensureColumn('services', 'slug', 'VARCHAR(40) NULL UNIQUE');
+    await ensureColumn('services', 'badge', 'VARCHAR(80) NULL');
+    await ensureColumn('services', 'image', 'LONGTEXT NULL');
+    await ensureColumn('services', 'facilities', 'JSON NULL');
+    await ensureColumn('bookings', 'drive_link', 'TEXT NULL');
+    await ensureColumn('payments', 'snap_token', 'VARCHAR(255) NULL');
+    await ensureColumn('payments', 'redirect_url', 'TEXT NULL');
+    await ensureUniqueIndex('schedules', 'uq_schedule_date_start', '`schedule_date`, `start_time`');
+
+    // Tidak ada seeding akun dummy: akun dikelola langsung melalui database / pendaftaran pengguna
+
+    // Seed default services jika kosong
+    const [svcCnt] = await pool.query('SELECT COUNT(*) AS cnt FROM services');
+    if (Number(svcCnt[0]?.cnt || 0) === 0) {
       for (const pkg of DEFAULT_PACKAGES) {
         await pool.query(
-          `INSERT INTO studio_packages (id, name, badge, price_per_hour, image, short_desc, facilities)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO services
+           (slug, service_name, badge, description, price_per_hour, image, facilities, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'active')`,
           [
             pkg.id,
             pkg.name,
             pkg.badge,
+            pkg.shortDesc,
             pkg.pricePerHour,
             pkg.image,
-            pkg.shortDesc,
             JSON.stringify(pkg.facilities),
           ]
         );
       }
     }
-
-    // Seed site_settings jika kosong
-    const [siteCountRows] = await pool.query('SELECT COUNT(*) AS cnt FROM site_settings');
-    if (Number(siteCountRows[0]?.cnt || 0) === 0) {
-      await pool.query(
-        `INSERT INTO site_settings (setting_key, hero_image, hero_caption)
-         VALUES ('default', ?, ?)`,
-        [DEFAULT_SITE_PHOTOS.heroImage, DEFAULT_SITE_PHOTOS.heroCaption]
-      );
-    }
   },
 
-  // === USERS ===
+  // === USERS & PHOTOGRAPHERS ===
   async findUserById(id) {
-    const [rows] = await pool.query('SELECT * FROM app_users WHERE id = ? LIMIT 1', [id]);
+    const [rows] = await pool.query(
+      'SELECT * FROM users WHERE user_id = ? LIMIT 1',
+      [Number(id)]
+    );
     return sanitizeUserRow(rows[0]);
   },
 
   async findUserWithPasswordByEmail(email) {
     const [rows] = await pool.query(
-      'SELECT * FROM app_users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+      'SELECT * FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
       [email]
     );
-    return rows[0] || null;
+    if (!rows[0]) return null;
+    return {
+      ...rows[0],
+      id: String(rows[0].user_id),
+      password_hash: rows[0].password,
+    };
   },
 
   async findUserWithPasswordById(id) {
-    const [rows] = await pool.query('SELECT * FROM app_users WHERE id = ? LIMIT 1', [id]);
-    return rows[0] || null;
+    const [rows] = await pool.query(
+      'SELECT * FROM users WHERE user_id = ? LIMIT 1',
+      [Number(id)]
+    );
+    if (!rows[0]) return null;
+    return {
+      ...rows[0],
+      id: String(rows[0].user_id),
+      password_hash: rows[0].password,
+    };
   },
 
-  async createUser({ id, name, email, phone, passwordHash, role = 'Pelanggan' }) {
-    await pool.query(
-      `INSERT INTO app_users (id, name, email, phone, password_hash, role, avatar)
-       VALUES (?, ?, ?, ?, ?, ?, '')`,
-      [id, name, email, phone || '', passwordHash, role]
+  async createUser({ name, email, phone, passwordHash, role = 'Pelanggan' }) {
+    const dbRole = uiRoleToDb(role);
+    const [res] = await pool.query(
+      `INSERT INTO users (name, email, password, phone, role, avatar)
+       VALUES (?, ?, ?, ?, ?, '')`,
+      [name, email, passwordHash, phone || '', dbRole]
     );
-    return this.findUserById(id);
+    if (dbRole === 'photographer') {
+      await pool.query(
+        `INSERT INTO photographers (user_id, photographer_name, phone, status)
+         VALUES (?, ?, ?, 'active')`,
+        [res.insertId, name, phone || '']
+      );
+    }
+    return this.findUserById(res.insertId);
   },
 
   async listUsers() {
-    const [rows] = await pool.query('SELECT * FROM app_users ORDER BY created_at ASC');
+    const [rows] = await pool.query('SELECT * FROM users ORDER BY user_id ASC');
     return rows.map(sanitizeUserRow);
   },
 
   async updateUserProfile(userId, { name, email, phone, avatar }) {
+    const uid = Number(userId);
     await pool.query(
-      `UPDATE app_users SET name = ?, email = ?, phone = ?, avatar = ? WHERE id = ?`,
-      [name, email, phone || '', avatar || '', userId]
+      `UPDATE users SET name = ?, email = ?, phone = ?, avatar = ? WHERE user_id = ?`,
+      [name, email, phone || '', avatar || '', uid]
     );
-    return this.findUserById(userId);
+    await pool.query(
+      `UPDATE photographers SET photographer_name = ?, phone = ? WHERE user_id = ?`,
+      [name, phone || '', uid]
+    );
+    return this.findUserById(uid);
   },
 
   async updateUserPassword(userId, passwordHash) {
-    await pool.query('UPDATE app_users SET password_hash = ? WHERE id = ?', [
+    await pool.query('UPDATE users SET password = ? WHERE user_id = ?', [
       passwordHash,
-      userId,
+      Number(userId),
     ]);
   },
 
-  async updateUserRole(userId, role) {
-    await pool.query('UPDATE app_users SET role = ? WHERE id = ?', [role, userId]);
+  async updateUserRole(userId, uiRole) {
+    const uid = Number(userId);
+    const dbRole = uiRoleToDb(uiRole);
+    await pool.query('UPDATE users SET role = ? WHERE user_id = ?', [dbRole, uid]);
+
+    const user = await this.findUserById(uid);
+    if (user && dbRole === 'photographer') {
+      await pool.query(
+        `INSERT INTO photographers (user_id, photographer_name, phone, status)
+         VALUES (?, ?, ?, 'active')
+         ON DUPLICATE KEY UPDATE photographer_name = VALUES(photographer_name),
+           phone = VALUES(phone), status = 'active'`,
+        [uid, user.name, user.phone || '']
+      );
+    } else {
+      await pool.query(
+        `UPDATE photographers SET status = 'inactive' WHERE user_id = ?`,
+        [uid]
+      );
+    }
     return this.listUsers();
   },
 
   async deleteUser(userId) {
-    await pool.query('DELETE FROM app_users WHERE id = ?', [userId]);
+    await pool.query('DELETE FROM users WHERE user_id = ?', [Number(userId)]);
     return this.listUsers();
   },
 
-  // === PACKAGES & SITE PHOTOS ===
+  async getActivePhotographerId() {
+    const [rows] = await pool.query(
+      `SELECT photographer_id FROM photographers WHERE status = 'active' ORDER BY photographer_id ASC LIMIT 1`
+    );
+    return rows[0]?.photographer_id || null;
+  },
+
+  // === SERVICES (PACKAGES) & SITE PHOTOS ===
   async getPackages() {
     const [rows] = await pool.query(
-      'SELECT * FROM studio_packages ORDER BY FIELD(id, "wisuda", "sidang"), id ASC'
+      `SELECT * FROM services WHERE status = 'active' ORDER BY service_id ASC`
     );
-    return rows.map(mapPackageRow);
+    return rows.map(mapServiceRow);
   },
 
-  async getPackageById(id) {
+  async getPackageById(slugOrId) {
     const [rows] = await pool.query(
-      'SELECT * FROM studio_packages WHERE id = ? LIMIT 1',
-      [id]
+      `SELECT * FROM services WHERE slug = ? OR service_id = ? LIMIT 1`,
+      [String(slugOrId), Number(slugOrId) || 0]
     );
-    return rows[0] ? mapPackageRow(rows[0]) : null;
+    return rows[0] ? mapServiceRow(rows[0]) : null;
   },
 
-  async updatePackage(id, patch) {
-    const current = await this.getPackageById(id);
+  async updatePackage(slugOrId, patch) {
+    const current = await this.getPackageById(slugOrId);
     if (!current) return null;
     const next = {
       name: patch.name ?? current.name,
       badge: patch.badge ?? current.badge,
       pricePerHour:
-        patch.pricePerHour !== undefined ? Number(patch.pricePerHour) : current.pricePerHour,
+        patch.pricePerHour !== undefined
+          ? Number(patch.pricePerHour)
+          : current.pricePerHour,
       image: patch.image ?? current.image,
       shortDesc: patch.shortDesc ?? current.shortDesc,
       facilities: patch.facilities ?? current.facilities,
     };
     await pool.query(
-      `UPDATE studio_packages
-       SET name = ?, badge = ?, price_per_hour = ?, image = ?, short_desc = ?, facilities = ?
-       WHERE id = ?`,
+      `UPDATE services
+       SET service_name = ?, badge = ?, price_per_hour = ?, image = ?, description = ?, facilities = ?
+       WHERE service_id = ?`,
       [
         next.name,
         next.badge,
@@ -354,45 +485,40 @@ export const StudioModel = {
         next.image,
         next.shortDesc,
         JSON.stringify(next.facilities),
-        id,
+        current.serviceId,
       ]
     );
-    return this.getPackageById(id);
+    return this.getPackageById(current.id);
   },
 
   async getSitePhotos() {
-    const [rows] = await pool.query(
-      `SELECT hero_image, hero_caption FROM site_settings WHERE setting_key = 'default' LIMIT 1`
-    );
-    if (!rows[0]) return { ...DEFAULT_SITE_PHOTOS };
-    return {
-      heroImage: rows[0].hero_image,
-      heroCaption: rows[0].hero_caption,
-    };
+    try {
+      const raw = await fs.readFile(SITE_PHOTOS_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      return {
+        heroImage: parsed.heroImage || DEFAULT_SITE_PHOTOS.heroImage,
+        heroCaption: parsed.heroCaption || DEFAULT_SITE_PHOTOS.heroCaption,
+      };
+    } catch {
+      return { ...DEFAULT_SITE_PHOTOS };
+    }
   },
 
   async updateSitePhotos({ heroImage, heroCaption }) {
     const current = await this.getSitePhotos();
-    const nextImg = heroImage ?? current.heroImage;
-    const nextCaption = heroCaption ?? current.heroCaption;
-    await pool.query(
-      `INSERT INTO site_settings (setting_key, hero_image, hero_caption)
-       VALUES ('default', ?, ?)
-       ON DUPLICATE KEY UPDATE hero_image = VALUES(hero_image), hero_caption = VALUES(hero_caption)`,
-      [nextImg, nextCaption]
-    );
-    return this.getSitePhotos();
+    const next = {
+      heroImage: heroImage ?? current.heroImage,
+      heroCaption: heroCaption ?? current.heroCaption,
+    };
+    await fs.mkdir(path.dirname(SITE_PHOTOS_FILE), { recursive: true });
+    await fs.writeFile(SITE_PHOTOS_FILE, JSON.stringify(next, null, 2), 'utf8');
+    return next;
   },
 
   async resetSitePhotos() {
-    await pool.query(
-      `INSERT INTO site_settings (setting_key, hero_image, hero_caption)
-       VALUES ('default', ?, ?)
-       ON DUPLICATE KEY UPDATE hero_image = VALUES(hero_image), hero_caption = VALUES(hero_caption)`,
-      [DEFAULT_SITE_PHOTOS.heroImage, DEFAULT_SITE_PHOTOS.heroCaption]
-    );
+    await this.updateSitePhotos(DEFAULT_SITE_PHOTOS);
     for (const def of DEFAULT_PACKAGES) {
-      await pool.query('UPDATE studio_packages SET image = ? WHERE id = ?', [
+      await pool.query('UPDATE services SET image = ? WHERE slug = ?', [
         def.image,
         def.id,
       ]);
@@ -403,68 +529,82 @@ export const StudioModel = {
     };
   },
 
-  // === SLOTS & BOOKINGS ===
+  // === SCHEDULES (SLOTS) ===
   async getBlockedSlotsByDate() {
     const [rows] = await pool.query(
-      'SELECT booking_date, slot_id FROM blocked_slots ORDER BY booking_date ASC, slot_id ASC'
+      `SELECT schedule_date, start_time FROM schedules
+       WHERE status = 'unavailable'
+       ORDER BY schedule_date ASC, start_time ASC`
     );
     const map = {};
     for (const row of rows) {
-      const dateStr = String(row.booking_date).slice(0, 10);
-      if (!map[dateStr]) map[dateStr] = [];
-      map[dateStr].push(Number(row.slot_id));
+      const dateStr = String(row.schedule_date).slice(0, 10);
+      const slotId = startTimeToSlotId(row.start_time);
+      if (slotId >= 1 && slotId <= 16) {
+        if (!map[dateStr]) map[dateStr] = [];
+        if (!map[dateStr].includes(slotId)) map[dateStr].push(slotId);
+      }
     }
     return map;
   },
 
   async getOccupiedSlotsByDate(includeCustomerName = false) {
     const [rows] = await pool.query(
-      `SELECT bs.booking_date, bs.slot_id, bs.booking_id, b.customer_name
-       FROM studio_booking_slots bs
-       JOIN studio_bookings b ON b.id = bs.booking_id
-       WHERE b.status <> 'cancelled'`
+      `SELECT s.schedule_date, s.start_time, b.booking_code, u.name AS customer_name
+       FROM schedules s
+       JOIN booking_schedules bs ON bs.schedule_id = s.schedule_id
+       JOIN bookings b ON b.booking_id = bs.booking_id
+       JOIN users u ON u.user_id = b.user_id
+       WHERE b.booking_status <> 'cancelled' AND s.status = 'booked'`
     );
     const map = {};
     for (const row of rows) {
-      const dateStr = String(row.booking_date).slice(0, 10);
-      if (!map[dateStr]) map[dateStr] = [];
-      map[dateStr].push(
-        includeCustomerName
-          ? {
-              slotId: Number(row.slot_id),
-              bookingId: row.booking_id,
-              customerName: row.customer_name,
-            }
-          : { slotId: Number(row.slot_id) }
-      );
+      const dateStr = String(row.schedule_date).slice(0, 10);
+      const slotId = startTimeToSlotId(row.start_time);
+      if (slotId >= 1 && slotId <= 16) {
+        if (!map[dateStr]) map[dateStr] = [];
+        map[dateStr].push(
+          includeCustomerName
+            ? {
+                slotId,
+                bookingId: row.booking_code,
+                customerName: row.customer_name,
+              }
+            : { slotId }
+        );
+      }
     }
     return map;
   },
 
   async toggleBlockedSlot(dateStr, slotId) {
-    const [booked] = await pool.query(
-      `SELECT 1 FROM studio_booking_slots WHERE booking_date = ? AND slot_id = ? LIMIT 1`,
-      [dateStr, slotId]
+    const { startTime, endTime } = slotIdToTimes(slotId);
+    const [existing] = await pool.query(
+      `SELECT schedule_id, status FROM schedules
+       WHERE schedule_date = ? AND start_time = ? LIMIT 1`,
+      [dateStr, startTime]
     );
-    if (booked.length > 0) {
-      throw Object.assign(new Error('Jam ini sudah dipesan pelanggan dan tidak bisa diubah.'), {
-        statusCode: 409,
-      });
+
+    if (existing[0]?.status === 'booked') {
+      throw Object.assign(
+        new Error('Jam ini sudah dipesan pelanggan dan tidak bisa diubah.'),
+        { statusCode: 409 }
+      );
     }
 
-    const [existing] = await pool.query(
-      `SELECT 1 FROM blocked_slots WHERE booking_date = ? AND slot_id = ? LIMIT 1`,
-      [dateStr, slotId]
-    );
-    if (existing.length > 0) {
+    if (existing[0]) {
+      const nextStatus =
+        existing[0].status === 'unavailable' ? 'available' : 'unavailable';
       await pool.query(
-        `DELETE FROM blocked_slots WHERE booking_date = ? AND slot_id = ?`,
-        [dateStr, slotId]
+        `UPDATE schedules SET status = ? WHERE schedule_id = ?`,
+        [nextStatus, existing[0].schedule_id]
       );
     } else {
+      const fgId = await this.getActivePhotographerId();
       await pool.query(
-        `INSERT INTO blocked_slots (booking_date, slot_id) VALUES (?, ?)`,
-        [dateStr, slotId]
+        `INSERT INTO schedules (photographer_id, schedule_date, start_time, end_time, status)
+         VALUES (?, ?, ?, ?, 'unavailable')`,
+        [fgId, dateStr, startTime, endTime]
       );
     }
     return this.getBlockedSlotsByDate();
@@ -473,11 +613,117 @@ export const StudioModel = {
   async openScheduleRange(fromDateStr, toDateStr) {
     const start = fromDateStr <= toDateStr ? fromDateStr : toDateStr;
     const end = fromDateStr <= toDateStr ? toDateStr : fromDateStr;
-    await pool.query(
-      `DELETE FROM blocked_slots WHERE booking_date >= ? AND booking_date <= ?`,
-      [start, end]
-    );
+    const fgId = await this.getActivePhotographerId();
+
+    const addOneDay = (dStr) => {
+      const [y, m, d] = dStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d + 1);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+        dt.getDate()
+      ).padStart(2, '0')}`;
+    };
+
+    let cursor = start;
+    let guard = 0;
+    while (cursor <= end && guard < 60) {
+      for (let slotId = 1; slotId <= 16; slotId += 1) {
+        const { startTime, endTime } = slotIdToTimes(slotId);
+        await pool.query(
+          `INSERT INTO schedules (photographer_id, schedule_date, start_time, end_time, status)
+           VALUES (?, ?, ?, ?, 'available')
+           ON DUPLICATE KEY UPDATE
+             status = IF(status = 'booked', 'booked', 'available'),
+             photographer_id = COALESCE(photographer_id, VALUES(photographer_id))`,
+          [fgId, cursor, startTime, endTime]
+        );
+      }
+      cursor = addOneDay(cursor);
+      guard += 1;
+    }
+
     return this.getBlockedSlotsByDate();
+  },
+
+  // === BOOKINGS, BOOKING_SCHEDULES, PAYMENTS & TRANSACTIONS ===
+  async hydrateBookings(rows) {
+    if (!rows || rows.length === 0) return [];
+    const bookingIds = rows.map((r) => r.booking_id);
+
+    const [slotRows] = await pool.query(
+      `SELECT bs.booking_id, s.start_time
+       FROM booking_schedules bs
+       JOIN schedules s ON s.schedule_id = bs.schedule_id
+       WHERE bs.booking_id IN (?)
+       ORDER BY s.start_time ASC`,
+      [bookingIds]
+    );
+
+    const [payRows] = await pool.query(
+      `SELECT * FROM payments
+       WHERE booking_id IN (?)
+       ORDER BY payment_id DESC`,
+      [bookingIds]
+    );
+
+    const slotsByBooking = {};
+    for (const sr of slotRows) {
+      if (!slotsByBooking[sr.booking_id]) slotsByBooking[sr.booking_id] = [];
+      const sid = startTimeToSlotId(sr.start_time);
+      if (sid >= 1 && sid <= 16) slotsByBooking[sr.booking_id].push(sid);
+    }
+
+    const latestPayByBooking = {};
+    for (const pr of payRows) {
+      if (!latestPayByBooking[pr.booking_id]) {
+        latestPayByBooking[pr.booking_id] = pr;
+      }
+    }
+
+    return rows.map((row) => {
+      let slotIds = slotsByBooking[row.booking_id] || [];
+      if (slotIds.length === 0 && row.start_time) {
+        const firstSlot = startTimeToSlotId(row.start_time);
+        const dur = Math.max(1, Number(row.duration) || 1);
+        slotIds = Array.from({ length: dur }, (_, i) => firstSlot + i).filter(
+          (n) => n >= 1 && n <= 16
+        );
+      }
+
+      const latestPay = latestPayByBooking[row.booking_id];
+      let uiStatus = 'unpaid';
+      if (row.booking_status === 'confirmed') uiStatus = 'confirmed';
+      else if (row.booking_status === 'completed') uiStatus = 'completed';
+      else if (row.booking_status === 'cancelled') uiStatus = 'cancelled';
+      else if (
+        latestPay &&
+        ['expire', 'cancel', 'deny'].includes(
+          String(latestPay.transaction_status || '').toLowerCase()
+        )
+      ) {
+        uiStatus = 'expired';
+      }
+
+      return {
+        id: row.booking_code,
+        bookingId: Number(row.booking_id),
+        userId: String(row.user_id),
+        customerName: row.customer_name,
+        customerEmail: row.customer_email,
+        customerPhone: row.customer_phone || '',
+        packageId: row.service_slug || (row.event_type === 'sidang' ? 'sidang' : 'wisuda'),
+        packageName: row.service_name,
+        date: String(row.booking_date).slice(0, 10),
+        slotIds,
+        totalHours: Number(row.duration) || slotIds.length || 1,
+        totalPrice: Math.round(Number(row.total_price) || 0),
+        notes: row.notes || '',
+        status: uiStatus,
+        paymentMethod: latestPay?.payment_method || '',
+        paidAt: latestPay?.paid_at ? formatPaidAtLabel(String(latestPay.paid_at)) : '',
+        driveLink: row.drive_link || '',
+        createdAt: formatPaidAtLabel(String(row.created_at)) || 'Baru saja',
+      };
+    });
   },
 
   async listOrdersForUser(user) {
@@ -489,25 +735,38 @@ export const StudioModel = {
       roleLower === 'photographer' ||
       roleLower === 'admin & fotografer';
 
+    const baseSelect = `
+      SELECT b.*, u.name AS customer_name, u.email AS customer_email, u.phone AS customer_phone,
+             sv.service_name, sv.slug AS service_slug
+      FROM bookings b
+      JOIN users u ON u.user_id = b.user_id
+      JOIN services sv ON sv.service_id = b.service_id
+    `;
+
     if (isStaff) {
-      const [rows] = await pool.query(
-        'SELECT * FROM studio_bookings ORDER BY created_at DESC'
-      );
-      return rows.map(mapBookingRow);
+      const [rows] = await pool.query(`${baseSelect} ORDER BY b.created_at DESC`);
+      return this.hydrateBookings(rows);
     }
 
     const [rows] = await pool.query(
-      `SELECT * FROM studio_bookings
-       WHERE user_id = ? OR LOWER(customer_email) = LOWER(?)
-       ORDER BY created_at DESC`,
-      [user.id, user.email]
+      `${baseSelect} WHERE b.user_id = ? ORDER BY b.created_at DESC`,
+      [Number(user.id)]
     );
-    return rows.map(mapBookingRow);
+    return this.hydrateBookings(rows);
   },
 
-  async getBookingById(id) {
-    const [rows] = await pool.query('SELECT * FROM studio_bookings WHERE id = ? LIMIT 1', [id]);
-    return rows[0] ? mapBookingRow(rows[0]) : null;
+  async getBookingById(bookingCode) {
+    const [rows] = await pool.query(
+      `SELECT b.*, u.name AS customer_name, u.email AS customer_email, u.phone AS customer_phone,
+              sv.service_name, sv.slug AS service_slug
+       FROM bookings b
+       JOIN users u ON u.user_id = b.user_id
+       JOIN services sv ON sv.service_id = b.service_id
+       WHERE b.booking_code = ? LIMIT 1`,
+      [String(bookingCode)]
+    );
+    const hydrated = await this.hydrateBookings(rows);
+    return hydrated[0] || null;
   },
 
   async createBookingTransactional({ user, packageId, dateStr, slotIds, notes }) {
@@ -515,68 +774,99 @@ export const StudioModel = {
     try {
       await conn.beginTransaction();
 
-      // Cek blocked slots
-      const [blocked] = await conn.query(
-        `SELECT slot_id FROM blocked_slots WHERE booking_date = ? AND slot_id IN (?)`,
-        [dateStr, slotIds]
+      // Ambil layanan dari tabel services
+      const [svcRows] = await conn.query(
+        `SELECT * FROM services WHERE slug = ? OR service_id = ? LIMIT 1`,
+        [String(packageId), Number(packageId) || 0]
       );
-      if (blocked.length > 0) {
-        throw Object.assign(
-          new Error('Salah satu jam yang dipilih sedang ditutup oleh studio.'),
-          { statusCode: 409 }
+      if (!svcRows[0]) {
+        throw Object.assign(new Error('Paket foto tidak ditemukan.'), {
+          statusCode: 404,
+        });
+      }
+      const svc = mapServiceRow(svcRows[0]);
+
+      const [fgRows] = await conn.query(
+        `SELECT photographer_id FROM photographers WHERE status = 'active' ORDER BY photographer_id ASC LIMIT 1`
+      );
+      const fgId = fgRows[0]?.photographer_id || null;
+
+      // Kunci dan validasi setiap slot pada tabel schedules (FOR UPDATE mencegah race condition)
+      const scheduleIds = [];
+      for (const sId of slotIds) {
+        const { startTime, endTime } = slotIdToTimes(sId);
+        const [existing] = await conn.query(
+          `SELECT schedule_id, status FROM schedules
+           WHERE schedule_date = ? AND start_time = ? FOR UPDATE`,
+          [dateStr, startTime]
         );
+
+        if (existing[0]) {
+          if (existing[0].status === 'unavailable') {
+            throw Object.assign(
+              new Error('Salah satu jam yang dipilih sedang ditutup oleh studio.'),
+              { statusCode: 409 }
+            );
+          }
+          if (existing[0].status === 'booked') {
+            throw Object.assign(
+              new Error('Maaf, salah satu jam yang Anda pilih baru saja dipesan orang lain.'),
+              { statusCode: 409 }
+            );
+          }
+          await conn.query(
+            `UPDATE schedules SET status = 'booked', photographer_id = COALESCE(photographer_id, ?)
+             WHERE schedule_id = ?`,
+            [fgId, existing[0].schedule_id]
+          );
+          scheduleIds.push(existing[0].schedule_id);
+        } else {
+          const [ins] = await conn.query(
+            `INSERT INTO schedules (photographer_id, schedule_date, start_time, end_time, status)
+             VALUES (?, ?, ?, ?, 'booked')`,
+            [fgId, dateStr, startTime, endTime]
+          );
+          scheduleIds.push(ins.insertId);
+        }
       }
 
-      // Ambil harga resmi dari DB (anti manipulasi harga client)
-      const [pkgRows] = await conn.query(
-        'SELECT * FROM studio_packages WHERE id = ? LIMIT 1',
-        [packageId]
-      );
-      if (!pkgRows[0]) {
-        throw Object.assign(new Error('Paket foto tidak ditemukan.'), { statusCode: 404 });
-      }
-      const pkg = mapPackageRow(pkgRows[0]);
-      const totalHours = slotIds.length;
-      const totalPrice = totalHours * pkg.pricePerHour;
+      const firstTimes = slotIdToTimes(slotIds[0]);
+      const lastTimes = slotIdToTimes(slotIds[slotIds.length - 1]);
+      const duration = slotIds.length;
+      const totalPrice = duration * svc.pricePerHour;
+      const eventType = svc.id === 'sidang' ? 'sidang' : 'graduation';
+      const bookingCode = `ES-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
 
-      const orderId = `ES-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
-      const createdLabel = new Date().toLocaleTimeString('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-
-      await conn.query(
-        `INSERT INTO studio_bookings
-         (id, user_id, customer_name, customer_email, customer_phone, package_id, package_name,
-          booking_date, slot_ids, total_hours, total_price, notes, status, payment_method, paid_at, drive_link, created_label)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', '', '', '', ?)`,
+      const [bRes] = await conn.query(
+        `INSERT INTO bookings
+         (booking_code, user_id, service_id, event_type, booking_date, start_time, end_time,
+          duration, price_per_hour, total_price, booking_status, notes, drive_link)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, '')`,
         [
-          orderId,
-          user.id,
-          user.name,
-          user.email,
-          user.phone || '',
-          pkg.id,
-          pkg.name,
+          bookingCode,
+          Number(user.id),
+          svc.serviceId,
+          eventType,
           dateStr,
-          JSON.stringify(slotIds),
-          totalHours,
+          firstTimes.startTime,
+          lastTimes.endTime,
+          duration,
+          svc.pricePerHour,
           totalPrice,
           notes || '',
-          `Hari ini, ${createdLabel} WIB`,
         ]
       );
+      const newBookingId = bRes.insertId;
 
-      // Kunci setiap slot di studio_booking_slots (PRIMARY KEY mencegah double-booking)
-      for (const sId of slotIds) {
+      for (const schId of scheduleIds) {
         await conn.query(
-          `INSERT INTO studio_booking_slots (booking_date, slot_id, booking_id) VALUES (?, ?, ?)`,
-          [dateStr, sId, orderId]
+          `INSERT INTO booking_schedules (booking_id, schedule_id) VALUES (?, ?)`,
+          [newBookingId, schId]
         );
       }
 
       await conn.commit();
-      return this.getBookingById(orderId);
+      return this.getBookingById(bookingCode);
     } catch (error) {
       await conn.rollback();
       if (error.code === 'ER_DUP_ENTRY') {
@@ -591,28 +881,40 @@ export const StudioModel = {
     }
   },
 
-  async payBooking(orderId, paymentMethod) {
-    const paidLabel = `Hari ini, ${new Date().toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-    })} WIB`;
-    await pool.query(
-      `UPDATE studio_bookings SET status = 'confirmed', payment_method = ?, paid_at = ? WHERE id = ?`,
-      [paymentMethod || 'QRIS', paidLabel, orderId]
-    );
-    return this.getBookingById(orderId);
-  },
+  async payBooking(bookingCode, paymentMethod = 'QRIS') {
+    const order = await this.getBookingById(bookingCode);
+    if (!order) return null;
 
-  async cancelBooking(orderId) {
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
-      await conn.query(`UPDATE studio_bookings SET status = 'cancelled' WHERE id = ?`, [
-        orderId,
-      ]);
-      await conn.query(`DELETE FROM studio_booking_slots WHERE booking_id = ?`, [orderId]);
+      await conn.query(
+        `UPDATE bookings SET booking_status = 'confirmed' WHERE booking_id = ?`,
+        [order.bookingId]
+      );
+
+      const midOrderId = `${order.id}-LOCAL-${Date.now().toString().slice(-4)}`;
+      const [pRes] = await conn.query(
+        `INSERT INTO payments
+         (booking_id, order_id, payment_method, amount, transaction_status, paid_at)
+         VALUES (?, ?, ?, ?, 'settlement', NOW())`,
+        [order.bookingId, midOrderId, paymentMethod, order.totalPrice]
+      );
+
+      await conn.query(
+        `INSERT INTO transactions
+         (payment_id, booking_id, transaction_type, amount, transaction_date, description)
+         VALUES (?, ?, 'inflow', ?, NOW(), ?)`,
+        [
+          pRes.insertId,
+          order.bookingId,
+          order.totalPrice,
+          `Pembayaran lunas ${order.id} (${paymentMethod})`,
+        ]
+      );
+
       await conn.commit();
-      return this.getBookingById(orderId);
+      return this.getBookingById(bookingCode);
     } catch (error) {
       await conn.rollback();
       throw error;
@@ -621,19 +923,160 @@ export const StudioModel = {
     }
   },
 
-  async updateBookingDriveLink(orderId, driveLink) {
-    await pool.query(`UPDATE studio_bookings SET drive_link = ? WHERE id = ?`, [
-      driveLink || '',
-      orderId,
-    ]);
-    return this.getBookingById(orderId);
+  async cancelBooking(bookingCode) {
+    const order = await this.getBookingById(bookingCode);
+    if (!order) return null;
+
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      await conn.query(
+        `UPDATE schedules s
+         JOIN booking_schedules bs ON bs.schedule_id = s.schedule_id
+         SET s.status = 'available'
+         WHERE bs.booking_id = ?`,
+        [order.bookingId]
+      );
+      await conn.query(`DELETE FROM booking_schedules WHERE booking_id = ?`, [
+        order.bookingId,
+      ]);
+      await conn.query(
+        `UPDATE bookings SET booking_status = 'cancelled' WHERE booking_id = ?`,
+        [order.bookingId]
+      );
+      await conn.commit();
+      return this.getBookingById(bookingCode);
+    } catch (error) {
+      await conn.rollback();
+      throw error;
+    } finally {
+      conn.release();
+    }
   },
 
-  async completeBooking(orderId, driveLink) {
+  async updateBookingDriveLink(bookingCode, driveLink) {
+    await pool.query(`UPDATE bookings SET drive_link = ? WHERE booking_code = ?`, [
+      driveLink || '',
+      String(bookingCode),
+    ]);
+    return this.getBookingById(bookingCode);
+  },
+
+  async completeBooking(bookingCode, driveLink) {
     await pool.query(
-      `UPDATE studio_bookings SET status = 'completed', drive_link = ? WHERE id = ?`,
-      [driveLink || '', orderId]
+      `UPDATE bookings SET booking_status = 'completed', drive_link = ? WHERE booking_code = ?`,
+      [driveLink || '', String(bookingCode)]
     );
-    return this.getBookingById(orderId);
+    return this.getBookingById(bookingCode);
+  },
+
+  // === MIDTRANS PAYMENTS (TABEL ERD `payments` & `transactions`) ===
+  async countPaymentAttempts(bookingCode) {
+    const order = await this.getBookingById(bookingCode);
+    if (!order) return 0;
+    const [rows] = await pool.query(
+      'SELECT COUNT(*) AS cnt FROM payments WHERE booking_id = ?',
+      [order.bookingId]
+    );
+    return Number(rows[0]?.cnt || 0);
+  },
+
+  async createPaymentAttempt({
+    bookingId: bookingCode,
+    midtransOrderId,
+    snapToken,
+    redirectUrl,
+    grossAmount,
+  }) {
+    const order = await this.getBookingById(bookingCode);
+    if (!order) return;
+    await pool.query(
+      `INSERT INTO payments
+       (booking_id, order_id, payment_method, amount, transaction_status, snap_token, redirect_url, expired_at)
+       VALUES (?, ?, 'MIDTRANS', ?, 'pending', ?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))`,
+      [
+        order.bookingId,
+        midtransOrderId,
+        grossAmount,
+        snapToken || '',
+        redirectUrl || '',
+      ]
+    );
+  },
+
+  async getLatestPaymentAttempt(bookingCode) {
+    const order = await this.getBookingById(bookingCode);
+    if (!order) return null;
+    const [rows] = await pool.query(
+      `SELECT *, order_id AS midtrans_order_id FROM payments
+       WHERE booking_id = ? ORDER BY payment_id DESC LIMIT 1`,
+      [order.bookingId]
+    );
+    return rows[0] || null;
+  },
+
+  async findPaymentByMidtransOrderId(midtransOrderId) {
+    const [rows] = await pool.query(
+      `SELECT p.*, b.booking_code
+       FROM payments p
+       JOIN bookings b ON b.booking_id = p.booking_id
+       WHERE p.order_id = ? LIMIT 1`,
+      [midtransOrderId]
+    );
+    if (!rows[0]) return null;
+    return {
+      ...rows[0],
+      booking_id: rows[0].booking_code,
+      numeric_booking_id: rows[0].booking_id,
+    };
+  },
+
+  async updatePaymentStatus(midtransOrderId, { transactionStatus, paymentType }) {
+    const isPaid = ['settlement', 'capture'].includes(
+      String(transactionStatus || '').toLowerCase()
+    );
+    await pool.query(
+      `UPDATE payments
+       SET transaction_status = ?,
+           payment_method = COALESCE(NULLIF(?, ''), payment_method),
+           paid_at = IF(? AND paid_at IS NULL, NOW(), paid_at)
+       WHERE order_id = ?`,
+      [transactionStatus || 'pending', paymentType || '', isPaid ? 1 : 0, midtransOrderId]
+    );
+  },
+
+  async markBookingStatusFromMidtrans(bookingCode, { bookingStatus, paymentMethod }) {
+    const order = await this.getBookingById(bookingCode);
+    if (!order) return null;
+
+    if (bookingStatus === 'confirmed') {
+      await pool.query(
+        `UPDATE bookings
+         SET booking_status = 'confirmed'
+         WHERE booking_id = ? AND booking_status NOT IN ('completed', 'cancelled')`,
+        [order.bookingId]
+      );
+
+      // Catat uang masuk ke tabel transactions jika belum tercatat untuk booking ini
+      const [txExist] = await pool.query(
+        `SELECT transaction_id FROM transactions WHERE booking_id = ? LIMIT 1`,
+        [order.bookingId]
+      );
+      if (txExist.length === 0) {
+        const latest = await this.getLatestPaymentAttempt(bookingCode);
+        await pool.query(
+          `INSERT INTO transactions
+           (payment_id, booking_id, transaction_type, amount, transaction_date, description)
+           VALUES (?, ?, 'inflow', ?, NOW(), ?)`,
+          [
+            latest?.payment_id || null,
+            order.bookingId,
+            order.totalPrice,
+            `Pembayaran Midtrans ${order.id} (${paymentMethod || 'MIDTRANS'})`,
+          ]
+        );
+      }
+    }
+    return this.getBookingById(bookingCode);
   },
 };

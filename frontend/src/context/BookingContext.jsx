@@ -51,16 +51,31 @@ export function BookingProvider({ children }) {
   const [orders, setOrders] = useState([]);
   const [blockedSlotsByDate, setBlockedSlotsByDate] = useState({});
   const [occupiedSlotsByDate, setOccupiedSlotsByDate] = useState({});
+  const [midtransConfig, setMidtransConfig] = useState({
+    enabled: false,
+    clientKey: '',
+    isProduction: false,
+  });
   const [syncError, setSyncError] = useState('');
 
   const refreshStudioData = useCallback(async () => {
     try {
-      const data = await apiRequest('/studio/bootstrap');
+      const [data, payCfg] = await Promise.all([
+        apiRequest('/studio/bootstrap'),
+        apiRequest('/payments/config').catch(() => null),
+      ]);
       if (Array.isArray(data.packages) && data.packages.length > 0) {
         setPackages(data.packages);
       }
       if (data.sitePhotos) {
         setSitePhotos(data.sitePhotos);
+      }
+      if (payCfg && payCfg.success) {
+        setMidtransConfig({
+          enabled: Boolean(payCfg.enabled),
+          clientKey: payCfg.clientKey || '',
+          isProduction: Boolean(payCfg.isProduction),
+        });
       }
       setBlockedSlotsByDate(data.blockedSlotsByDate || {});
       setOccupiedSlotsByDate(data.occupiedSlotsByDate || {});
@@ -74,14 +89,24 @@ export function BookingProvider({ children }) {
   // Muat ulang setiap kali status login / peran berubah
   useEffect(() => {
     let active = true;
-    apiRequest('/studio/bootstrap')
-      .then((data) => {
+    Promise.all([
+      apiRequest('/studio/bootstrap'),
+      apiRequest('/payments/config').catch(() => null),
+    ])
+      .then(([data, payCfg]) => {
         if (!active) return;
         if (Array.isArray(data.packages) && data.packages.length > 0) {
           setPackages(data.packages);
         }
         if (data.sitePhotos) {
           setSitePhotos(data.sitePhotos);
+        }
+        if (payCfg && payCfg.success) {
+          setMidtransConfig({
+            enabled: Boolean(payCfg.enabled),
+            clientKey: payCfg.clientKey || '',
+            isProduction: Boolean(payCfg.isProduction),
+          });
         }
         setBlockedSlotsByDate(data.blockedSlotsByDate || {});
         setOccupiedSlotsByDate(data.occupiedSlotsByDate || {});
@@ -151,6 +176,22 @@ export function BookingProvider({ children }) {
       method: 'POST',
       body: JSON.stringify({ paymentMethod }),
     });
+    await refreshStudioData();
+    return res.order;
+  };
+
+  const createMidtransSnap = async (orderId) => {
+    const res = await apiRequest(`/orders/${encodeURIComponent(orderId)}/snap`, {
+      method: 'POST',
+    });
+    return res;
+  };
+
+  const syncMidtransPayment = async (orderId) => {
+    const res = await apiRequest(
+      `/orders/${encodeURIComponent(orderId)}/sync-payment`,
+      { method: 'POST' }
+    );
     await refreshStudioData();
     return res.order;
   };
@@ -247,11 +288,14 @@ export function BookingProvider({ children }) {
         blockedSlotsByDate,
         occupiedSlotsByDate,
         sitePhotos,
+        midtransConfig,
         syncError,
         refreshStudioData,
         getSlotOccupancy,
         createBooking,
         payOrder,
+        createMidtransSnap,
+        syncMidtransPayment,
         cancelOrder,
         updateOrderDriveLink,
         markOrderCompleted,

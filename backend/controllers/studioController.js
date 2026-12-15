@@ -1,5 +1,12 @@
 import { StudioModel } from '../models/studioModel.js';
 import { isStudioStaffRole, sanitizeUrl } from '../utils/security.js';
+import {
+  createMidtransSnapTransaction,
+  getMidtransConfig,
+  getMidtransTransactionStatus,
+  mapMidtransStatusToBooking,
+  verifyMidtransSignature,
+} from '../utils/midtrans.js';
 
 function getTodayWibDate() {
   const now = new Date();
@@ -314,6 +321,202 @@ export const StudioController = {
         safeLink || 'https://drive.google.com/drive/folders/etherna-story-hasil-foto'
       );
       return res.status(200).json({ success: true, order: updated });
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  // === MIDTRANS PAYMENT GATEWAY ===
+  async getPaymentConfig(req, res) {
+    const cfg = getMidtransConfig();
+    return res.status(200).json({
+      success: true,
+      enabled: cfg.enabled,
+      clientKey: cfg.enabled ? cfg.clientKey : '',
+      isProduction: cfg.isProduction,
+    });
+  },
+
+  async createSnapPayment(req, res, next) {
+    try {
+      const order = await StudioModel.getBookingById(req.params.id);
+      if (!order) {
+        return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan.' });
+      }
+
+      const isOwner =
+        order.userId === req.user.id ||
+        order.customerEmail.toLowerCase() === req.user.email.toLowerCase();
+      if (!isOwner && !isStudioStaffRole(req.user.role)) {
+        return res.status(403).json({
+          success: false,
+          message: 'Anda tidak memiliki izin membayar pesanan ini.',
+        });
+      }
+
+      if (order.status === 'confirmed' || order.status === 'completed') {
+        return res.status(400).json({
+          success: false,
+          message: 'Pesanan ini sudah lunas.',
+        });
+      }
+      if (order.status === 'cancelled') {
+        return res.status(400).json({
+          success: false,
+          message: 'Pesanan ini sudah dibatalkan.',
+        });
+      }
+
+      const cfg = getMidtransConfig();
+      if (!cfg.enabled) {
+        return res.status(200).json({
+          success: true,
+          midtransEnabled: false,
+        });
+      }
+
+      const attemptCount = await StudioModel.countPaymentAttempts(order.id);
+      const midtransOrderId = `${order.id}-A${attemptCount + 1}`;
+
+      const snap = await createMidtransSnapTransaction({
+        midtransOrderId,
+        grossAmount: order.totalPrice,
+        customer: {
+          name: order.customerName,
+          email: order.customerEmail,
+          phone: order.customerPhone,
+        },
+        packageName: order.packageName,
+        totalHours: order.totalHours,
+      });
+
+      await StudioModel.createPaymentAttempt({
+        bookingId: order.id,
+        midtransOrderId,
+        snapToken: snap.snapToken,
+        redirectUrl: snap.redirectUrl,
+        grossAmount: order.totalPrice,
+      });
+
+      return res.status(200).json({
+        success: true,
+        midtransEnabled: true,
+        midtransOrderId,
+        snapToken: snap.snapToken,
+        redirectUrl: snap.redirectUrl,
+        clientKey: snap.clientKey,
+        isProduction: snap.isProduction,
+      });
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  async syncPaymentStatus(req, res, next) {
+    try {
+      const order = await StudioModel.getBookingById(req.params.id);
+      if (!order) {
+        return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan.' });
+      }
+
+      const isOwner =
+        order.userId === req.user.id ||
+        order.customerEmail.toLowerCase() === req.user.email.toLowerCase();
+      if (!isOwner && !isStudioStaffRole(req.user.role)) {
+        return res.status(403).json({
+          success: false,
+          message: 'Anda tidak memiliki izin memeriksa pembayaran pesanan ini.',
+        });
+      }
+
+      const latestAttempt = await StudioModel.getLatestPaymentAttempt(order.id);
+      if (!latestAttempt) {
+        return res.status(200).json({ success: true, order });
+      }
+
+      let midtransStatus;
+      try {
+        midtransStatus = await getMidtransTransactionStatus(
+          latestAttempt.midtrans_order_id
+        );
+      } catch (err) {
+        if (err.statusCode === 404) {
+          return res.status(200).json({ success: true, order });
+        }
+        throw err;
+      }
+
+      const txStatus = midtransStatus.transaction_status;
+      const paymentType = midtransStatus.payment_type || 'Midtrans';
+      await StudioModel.updatePaymentStatus(latestAttempt.midtrans_order_id, {
+        transactionStatus: txStatus,
+        paymentType,
+      });
+
+      const mapped = mapMidtransStatusToBooking(txStatus, midtransStatus.fraud_status);
+      const updatedOrder = mapped
+        ? await StudioModel.markBookingStatusFromMidtrans(order.id, {
+            bookingStatus: mapped,
+            paymentMethod: paymentType.toUpperCase(),
+          })
+        : order;
+
+      return res.status(200).json({
+        success: true,
+        order: updatedOrder,
+        transactionStatus: txStatus,
+      });
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  async midtransWebhook(req, res, next) {
+    try {
+      const body = req.body || {};
+      const orderId = String(body.order_id || '');
+      const statusCode = String(body.status_code || '');
+      const grossAmount = String(body.gross_amount || '');
+      const signatureKey = String(body.signature_key || '');
+      const txStatus = String(body.transaction_status || '');
+      const fraudStatus = String(body.fraud_status || '');
+      const paymentType = String(body.payment_type || 'Midtrans');
+
+      const isValid = verifyMidtransSignature({
+        orderId,
+        statusCode,
+        grossAmount,
+        signatureKey,
+      });
+      if (!isValid) {
+        return res.status(403).json({
+          success: false,
+          message: 'Signature webhook Midtrans tidak valid.',
+        });
+      }
+
+      const paymentRecord = await StudioModel.findPaymentByMidtransOrderId(orderId);
+      if (!paymentRecord) {
+        return res.status(404).json({
+          success: false,
+          message: 'Transaksi Midtrans tidak ditemukan.',
+        });
+      }
+
+      await StudioModel.updatePaymentStatus(orderId, {
+        transactionStatus: txStatus,
+        paymentType,
+      });
+
+      const mapped = mapMidtransStatusToBooking(txStatus, fraudStatus);
+      if (mapped) {
+        await StudioModel.markBookingStatusFromMidtrans(paymentRecord.booking_id, {
+          bookingStatus: mapped,
+          paymentMethod: paymentType.toUpperCase(),
+        });
+      }
+
+      return res.status(200).json({ success: true });
     } catch (error) {
       return next(error);
     }

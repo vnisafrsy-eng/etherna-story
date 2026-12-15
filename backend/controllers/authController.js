@@ -33,12 +33,10 @@ export const AuthController = {
         });
       }
 
-      const id = `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const passwordHash = hashPassword(password);
 
       // Pendaftaran publik selalu berstatus Pelanggan (anti privilege escalation)
       const user = await StudioModel.createUser({
-        id,
         name: cleanName,
         email: cleanEmail,
         phone: cleanPhone,

@@ -6,7 +6,6 @@ import {
   fetchCurrentUser,
   getStoredSession,
   listRegisteredUsers,
-  loginDemoAccount,
   loginUser,
   logoutUser,
   registerUser,
@@ -44,23 +43,28 @@ export function AuthProvider({ children }) {
     }
   }, [user]);
 
-  // Verifikasi token tersimpan terhadap server saat aplikasi dibuka
+  // Verifikasi token tersimpan terhadap server saat aplikasi dibuka & saat tab fokus kembali
   useEffect(() => {
     if (!token) return;
     let active = true;
-    fetchCurrentUser()
-      .then((freshUser) => {
-        if (active) setUser(freshUser);
-      })
-      .catch((err) => {
-        if (active && (err?.status === 401 || err?.status === 403)) {
-          clearAuthStorage();
-          setUser(null);
-          setToken(null);
-        }
-      });
+    const syncSession = () => {
+      fetchCurrentUser()
+        .then((freshUser) => {
+          if (active) setUser(freshUser);
+        })
+        .catch((err) => {
+          if (active && (err?.status === 401 || err?.status === 403)) {
+            clearAuthStorage();
+            setUser(null);
+            setToken(null);
+          }
+        });
+    };
+    syncSession();
+    window.addEventListener('focus', syncSession);
     return () => {
       active = false;
+      window.removeEventListener('focus', syncSession);
     };
   }, [token]);
 
@@ -121,25 +125,6 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const loginAsDemo = async (roleType = 'customer') => {
-    clearAuthStorage();
-    setUser(null);
-    setToken(null);
-    setTeamUsers([]);
-    setAuthError('');
-
-    try {
-      const session = await loginDemoAccount(roleType);
-      setUser(session.user);
-      setToken(session.token);
-      return session.user;
-    } catch (error) {
-      const message = error?.message || 'Gagal masuk dengan akun demo.';
-      setAuthError(message);
-      throw error;
-    }
-  };
-
   const changeUserRole = async (userId, newRole) => {
     const nextUsers = await updateRegisteredUserRole(userId, newRole);
     setTeamUsers(nextUsers);
@@ -194,7 +179,6 @@ export function AuthProvider({ children }) {
         refreshUsersList,
         register,
         login,
-        loginAsDemo,
         changeUserRole,
         deleteUser,
         updateProfile,

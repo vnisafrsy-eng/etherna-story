@@ -44,9 +44,15 @@ router.post('/slots/open-range', requireAuth, requireStaff, StudioController.ope
 // Pemesanan & Penyelesaian Sesi Foto
 router.post('/orders', requireAuth, StudioController.createOrder);
 router.post('/orders/:id/pay', requireAuth, StudioController.payOrder);
+router.post('/orders/:id/snap', requireAuth, StudioController.createSnapPayment);
+router.post('/orders/:id/sync-payment', requireAuth, StudioController.syncPaymentStatus);
 router.post('/orders/:id/cancel', requireAuth, StudioController.cancelOrder);
 router.patch('/orders/:id/drive-link', requireAuth, requireStaff, StudioController.updateDriveLink);
 router.patch('/orders/:id/complete', requireAuth, requireStaff, StudioController.completeOrder);
+
+// Midtrans Payment Gateway Config & Webhook
+router.get('/payments/config', StudioController.getPaymentConfig);
+router.post('/payments/midtrans-webhook', StudioController.midtransWebhook);
 
 // Legacy Stories endpoints
 router.get('/stories', getStories);

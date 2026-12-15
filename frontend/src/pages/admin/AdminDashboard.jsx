@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   CalendarClock,
   Clock,
@@ -91,6 +91,18 @@ export default function AdminDashboard({
 
   const [scheduleActionError, setScheduleActionError] = useState('');
 
+  // Sinkronisasi daftar akun otomatis saat Admin membuka tab Kelola Akun
+  useEffect(() => {
+    if (activeMenu !== 'akun' || !isAdminOnly) return undefined;
+    refreshUsersList();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshUsersList();
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [activeMenu, isAdminOnly, refreshUsersList]);
+
   const menuItems = [
     { id: 'jadwal', label: 'Jadwal Foto Hari Ini', icon: CalendarClock },
     { id: 'slot', label: 'Atur Jam Buka Studio', icon: Clock },
@@ -161,6 +173,15 @@ export default function AdminDashboard({
       await markOrderCompleted(order.id, linkValue);
     } catch (err) {
       setScheduleActionError(err?.message || 'Gagal menyelesaikan sesi foto.');
+    }
+  };
+
+  const handleToggleSlot = async (dateStr, slotId) => {
+    setAutoOpenNotice('');
+    try {
+      await toggleBlockedSlot(dateStr, slotId);
+    } catch (err) {
+      setAutoOpenNotice(err?.message || 'Gagal mengubah status jam.');
     }
   };
 
@@ -385,10 +406,10 @@ export default function AdminDashboard({
         <div className="p-5 border-t border-white/15 space-y-2.5">
           <div className="space-y-0.5 pb-1">
             <p className="text-xs font-semibold text-[#FFFFFF] truncate">
-              {user?.name || 'Uda Admin'} / {user?.role || 'Fotografer'}
+              {user?.name || 'Pengguna'} / {user?.role || 'Staff'}
             </p>
             <p className="text-[11px] text-white/70 truncate">
-              {user?.email || 'uda@ethernastory.id'}
+              {user?.email || '-'}
             </p>
           </div>
 
@@ -791,7 +812,7 @@ export default function AdminDashboard({
                             </div>
                             <button
                               type="button"
-                              onClick={() => toggleBlockedSlot(slotDate, slot.id)}
+                              onClick={() => handleToggleSlot(slotDate, slot.id)}
                               className="self-start px-3 py-1 rounded border border-[#E4D7C8] bg-[#FFFFFF] hover:border-[#4A3222] text-xs font-semibold text-[#261A12]"
                             >
                               Buka Kembali
@@ -816,7 +837,7 @@ export default function AdminDashboard({
                           </div>
                           <button
                             type="button"
-                            onClick={() => toggleBlockedSlot(slotDate, slot.id)}
+                            onClick={() => handleToggleSlot(slotDate, slot.id)}
                             className="self-start px-3 py-1 rounded bg-[#EFE6DA] hover:bg-[#E4D7C8] text-xs font-medium text-[#6E5A4C]"
                           >
                             Tutup Jam Ini

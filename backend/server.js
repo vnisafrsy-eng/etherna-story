@@ -6,7 +6,6 @@ import { fileURLToPath } from 'url';
 import apiRoutes from './routes/api.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { testDbConnection } from './config/db.js';
-import { StoryModel } from './models/storyModel.js';
 import { StudioModel } from './models/studioModel.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -74,7 +73,7 @@ app.listen(PORT, async () => {
   const dbStatus = await testDbConnection();
   if (dbStatus.success) {
     try {
-      await Promise.all([StoryModel.initTable(), StudioModel.initAll()]);
+      await StudioModel.initAll();
       console.log('📦 Tabel database Etherna Story siap digunakan.');
     } catch (err) {
       console.warn('⚠️ Gagal inisialisasi tabel:', err.message);

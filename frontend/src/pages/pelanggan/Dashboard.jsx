@@ -20,13 +20,49 @@ import {
 import { sanitizeExternalHref } from '../../utils/imageUtils';
 import { useBooking } from '../../context/BookingContext';
 
+function loadMidtransSnapScript(clientKey, isProduction) {
+  return new Promise((resolve, reject) => {
+    if (window.snap && typeof window.snap.pay === 'function') {
+      resolve(window.snap);
+      return;
+    }
+
+    const existing = document.getElementById('midtrans-snap-script');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(window.snap));
+      existing.addEventListener('error', () =>
+        reject(new Error('Gagal memuat skrip Midtrans Snap.'))
+      );
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.id = 'midtrans-snap-script';
+    script.src = isProduction
+      ? 'https://app.midtrans.com/snap/snap.js'
+      : 'https://app.sandbox.midtrans.com/snap/snap.js';
+    script.setAttribute('data-client-key', clientKey);
+    script.async = true;
+    script.onload = () => resolve(window.snap);
+    script.onerror = () => reject(new Error('Gagal memuat skrip Midtrans Snap.'));
+    document.body.appendChild(script);
+  });
+}
+
 export default function DashboardPelanggan({
   onOpenPilihJadwal,
   initialPaymentOrderId = null,
   onClearInitialPayment = () => {},
 }) {
   const { user } = useAuth();
-  const { orders, payOrder, cancelOrder } = useBooking();
+  const {
+    orders,
+    midtransConfig,
+    payOrder,
+    createMidtransSnap,
+    syncMidtransPayment,
+    cancelOrder,
+  } = useBooking();
 
   const [activeFilter, setActiveFilter] = useState('all');
   const [payingOrderId, setPayingOrderId] = useState(initialPaymentOrderId);
@@ -74,6 +110,58 @@ export default function DashboardPelanggan({
       closePaymentModal();
     } catch (err) {
       setActionError(err?.message || 'Gagal memproses pembayaran.');
+    } finally {
+      setActionBusyId('');
+    }
+  };
+
+  const handleMidtransSnapPay = async () => {
+    if (!activePayingOrder) return;
+    setActionError('');
+    setActionBusyId(activePayingOrder.id);
+    try {
+      const snapRes = await createMidtransSnap(activePayingOrder.id);
+      if (!snapRes.midtransEnabled || !snapRes.snapToken) {
+        setActionError('Kunci Midtrans belum dikonfigurasi di server.');
+        setActionBusyId('');
+        return;
+      }
+
+      const snap = await loadMidtransSnapScript(
+        snapRes.clientKey,
+        snapRes.isProduction
+      );
+      const targetOrderId = activePayingOrder.id;
+      closePaymentModal();
+
+      snap.pay(snapRes.snapToken, {
+        onSuccess: async () => {
+          await syncMidtransPayment(targetOrderId);
+        },
+        onPending: async () => {
+          await syncMidtransPayment(targetOrderId);
+        },
+        onError: () => {
+          setActionError('Pembayaran Midtrans gagal atau dibatalkan.');
+        },
+        onClose: async () => {
+          await syncMidtransPayment(targetOrderId);
+        },
+      });
+    } catch (err) {
+      setActionError(err?.message || 'Gagal membuka pembayaran Midtrans.');
+    } finally {
+      setActionBusyId('');
+    }
+  };
+
+  const handleCheckPaymentStatus = async (orderId) => {
+    setActionError('');
+    setActionBusyId(orderId);
+    try {
+      await syncMidtransPayment(orderId);
+    } catch (err) {
+      setActionError(err?.message || 'Gagal memeriksa status pembayaran.');
     } finally {
       setActionBusyId('');
     }
@@ -284,15 +372,27 @@ export default function DashboardPelanggan({
                         Batalkan Pesanan
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => setPayingOrderId(order.id)}
-                        className="px-6 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold transition-colors"
-                      >
-                        {order.status === 'expired'
-                          ? 'Bayar Ulang Sekarang'
-                          : 'Bayar Sekarang'}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        {midtransConfig?.enabled && (
+                          <button
+                            type="button"
+                            disabled={actionBusyId === order.id}
+                            onClick={() => handleCheckPaymentStatus(order.id)}
+                            className="px-4 py-2.5 rounded-lg border border-[#E4D7C8] bg-[#FFFFFF] hover:bg-[#FAF6F0] text-xs font-semibold text-[#261A12]"
+                          >
+                            Cek Status Bayar
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setPayingOrderId(order.id)}
+                          className="px-6 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold transition-colors"
+                        >
+                          {order.status === 'expired'
+                            ? 'Bayar Ulang Sekarang'
+                            : 'Bayar Sekarang'}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -374,106 +474,141 @@ export default function DashboardPelanggan({
               </span>
             </div>
 
-            {/* Pilihan Metode */}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('QRIS')}
-                className={`py-2.5 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
-                  paymentMethod === 'QRIS'
-                    ? 'bg-[#4A3222] border-[#4A3222] text-[#FFFFFF]'
-                    : 'bg-[#FFFFFF] border-[#E4D7C8] text-[#261A12]'
-                }`}
-              >
-                <QrCode className="w-4 h-4" />
-                Bayar pakai QRIS
-              </button>
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('Transfer BCA')}
-                className={`py-2.5 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
-                  paymentMethod !== 'QRIS'
-                    ? 'bg-[#4A3222] border-[#4A3222] text-[#FFFFFF]'
-                    : 'bg-[#FFFFFF] border-[#E4D7C8] text-[#261A12]'
-                }`}
-              >
-                <Building2 className="w-4 h-4" />
-                Transfer Bank
-              </button>
-            </div>
+            {midtransConfig?.enabled ? (
+              <div className="space-y-4">
+                <div className="rounded-lg border border-[#D4BEAA] bg-[#F5ECE1] p-4 space-y-1.5 text-xs text-[#261A12]">
+                  <p className="font-semibold text-[#4A3222]">
+                    Pembayaran Digital Midtrans ({midtransConfig.isProduction ? 'Produksi' : 'Sandbox'})
+                  </p>
+                  <p className="text-[#6E5A4C] leading-relaxed">
+                    Anda dapat membayar melalui QRIS (GoPay, OVO, Dana, BCA Mobile) atau Virtual Account Bank langsung melalui jendela pembayaran resmi Midtrans.
+                  </p>
+                </div>
 
-            {paymentMethod === 'QRIS' ? (
-              <div className="text-center space-y-3 bg-[#FAF6F0] border border-[#E4D7C8] rounded-lg p-4">
-                <p className="text-xs text-[#6E5A4C]">
-                  Scan kode QR di bawah lewat BCA Mobile, Livin&apos;, GoPay, OVO, atau Dana.
-                </p>
-                <div className="w-40 h-40 mx-auto bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg flex flex-col items-center justify-center gap-2">
-                  <QrCode className="w-24 h-24 text-[#261A12]" strokeWidth={1.5} />
-                  <span className="text-[10px] font-semibold text-[#6E5A4C]">
-                    ETHERNA STORY QRIS
-                  </span>
+                <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#E4D7C8]">
+                  <button
+                    type="button"
+                    onClick={closePaymentModal}
+                    className="px-4 py-2.5 rounded-lg border border-[#E4D7C8] text-sm font-medium text-[#6E5A4C] hover:text-[#261A12]"
+                  >
+                    Nanti Saja
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionBusyId === activePayingOrder.id}
+                    onClick={handleMidtransSnapPay}
+                    className="px-5 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] disabled:opacity-60 text-[#FFFFFF] text-sm font-semibold"
+                  >
+                    {actionBusyId === activePayingOrder.id
+                      ? 'Membuka Midtrans...'
+                      : 'Lanjut Bayar via Midtrans'}
+                  </button>
                 </div>
               </div>
             ) : (
-              <div className="space-y-2.5">
-                {[
-                  { bank: 'BCA Virtual Account', norek: '8077708129876543' },
-                  { bank: 'BNI Virtual Account', norek: '9880108129876543' },
-                  { bank: 'Mandiri Virtual Account', norek: '8890808129876543' },
-                ].map((item) => (
-                  <div
-                    key={item.bank}
-                    className="flex items-center justify-between p-3 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0]"
+              <>
+                {/* Pilihan Metode (Simulasi Lokal saat kunci Midtrans belum diisi) */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('QRIS')}
+                    className={`py-2.5 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
+                      paymentMethod === 'QRIS'
+                        ? 'bg-[#4A3222] border-[#4A3222] text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] border-[#E4D7C8] text-[#261A12]'
+                    }`}
                   >
-                    <div>
-                      <p className="text-xs font-semibold text-[#261A12]">
-                        {item.bank}
-                      </p>
-                      <p className="text-sm font-bold text-[#261A12] tabular-nums mt-0.5">
-                        {item.norek}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(item.bank, item.norek)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#E4D7C8] bg-[#FFFFFF] text-xs font-medium text-[#261A12]"
-                    >
-                      {copiedBank === item.bank ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-[#4A3222]" />
-                          Tersalin
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          Salin
-                        </>
-                      )}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+                    <QrCode className="w-4 h-4" />
+                    Bayar pakai QRIS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('Transfer BCA')}
+                    className={`py-2.5 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
+                      paymentMethod !== 'QRIS'
+                        ? 'bg-[#4A3222] border-[#4A3222] text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] border-[#E4D7C8] text-[#261A12]'
+                    }`}
+                  >
+                    <Building2 className="w-4 h-4" />
+                    Transfer Bank
+                  </button>
+                </div>
 
-            <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#E4D7C8]">
-              <button
-                type="button"
-                onClick={closePaymentModal}
-                className="px-4 py-2.5 rounded-lg border border-[#E4D7C8] text-sm font-medium text-[#6E5A4C] hover:text-[#261A12]"
-              >
-                Nanti Saja
-              </button>
-              <button
-                type="button"
-                disabled={actionBusyId === activePayingOrder.id}
-                onClick={handleConfirmPayment}
-                className="px-5 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] disabled:opacity-60 text-[#FFFFFF] text-sm font-semibold"
-              >
-                {actionBusyId === activePayingOrder.id
-                  ? 'Memproses...'
-                  : 'Saya Sudah Bayar'}
-              </button>
-            </div>
+                {paymentMethod === 'QRIS' ? (
+                  <div className="text-center space-y-3 bg-[#FAF6F0] border border-[#E4D7C8] rounded-lg p-4">
+                    <p className="text-xs text-[#6E5A4C]">
+                      Scan kode QR di bawah lewat BCA Mobile, Livin&apos;, GoPay, OVO, atau Dana.
+                    </p>
+                    <div className="w-40 h-40 mx-auto bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg flex flex-col items-center justify-center gap-2">
+                      <QrCode className="w-24 h-24 text-[#261A12]" strokeWidth={1.5} />
+                      <span className="text-[10px] font-semibold text-[#6E5A4C]">
+                        ETHERNA STORY QRIS
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {[
+                      { bank: 'BCA Virtual Account', norek: '8077708129876543' },
+                      { bank: 'BNI Virtual Account', norek: '9880108129876543' },
+                      { bank: 'Mandiri Virtual Account', norek: '8890808129876543' },
+                    ].map((item) => (
+                      <div
+                        key={item.bank}
+                        className="flex items-center justify-between p-3 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0]"
+                      >
+                        <div>
+                          <p className="text-xs font-semibold text-[#261A12]">
+                            {item.bank}
+                          </p>
+                          <p className="text-sm font-bold text-[#261A12] tabular-nums mt-0.5">
+                            {item.norek}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(item.bank, item.norek)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#E4D7C8] bg-[#FFFFFF] text-xs font-medium text-[#261A12]"
+                        >
+                          {copiedBank === item.bank ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-[#4A3222]" />
+                              Tersalin
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              Salin
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#E4D7C8]">
+                  <button
+                    type="button"
+                    onClick={closePaymentModal}
+                    className="px-4 py-2.5 rounded-lg border border-[#E4D7C8] text-sm font-medium text-[#6E5A4C] hover:text-[#261A12]"
+                  >
+                    Nanti Saja
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionBusyId === activePayingOrder.id}
+                    onClick={handleConfirmPayment}
+                    className="px-5 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] disabled:opacity-60 text-[#FFFFFF] text-sm font-semibold"
+                  >
+                    {actionBusyId === activePayingOrder.id
+                      ? 'Memproses...'
+                      : 'Saya Sudah Bayar'}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
