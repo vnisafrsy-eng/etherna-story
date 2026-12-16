@@ -41,6 +41,30 @@ const DEFAULT_SITE_PHOTOS = {
   heroCaption: 'Etherna Story Studio • Senopati & Area Kampus',
 };
 
+const DEFAULT_PORTFOLIO = [
+  {
+    id: 'pf-1',
+    title: 'Potret Wisuda Outdoor Kampus',
+    category: 'Wisuda',
+    image: '/images/hero-graduation.jpg',
+    caption: 'Sesi sore dengan pencahayaan alami di area taman kampus.',
+  },
+  {
+    id: 'pf-2',
+    title: 'Momen Kelulusan Bersama Keluarga',
+    category: 'Wisuda',
+    image: '/images/paket-wisuda.jpg',
+    caption: 'Potret formal & hangat setelah upacara kelulusan.',
+  },
+  {
+    id: 'pf-3',
+    title: 'Selebrasi Usai Sidang Skripsi',
+    category: 'Sidang Skripsi',
+    image: '/images/paket-sidang.jpg',
+    caption: 'Dokumentasi candid bersama sahabat dan selempang kelulusan.',
+  },
+];
+
 const BookingContext = createContext(null);
 
 export function BookingProvider({ children }) {
@@ -48,6 +72,7 @@ export function BookingProvider({ children }) {
 
   const [packages, setPackages] = useState(DEFAULT_PACKAGES);
   const [sitePhotos, setSitePhotos] = useState(DEFAULT_SITE_PHOTOS);
+  const [portfolio, setPortfolio] = useState(DEFAULT_PORTFOLIO);
   const [orders, setOrders] = useState([]);
   const [blockedSlotsByDate, setBlockedSlotsByDate] = useState({});
   const [occupiedSlotsByDate, setOccupiedSlotsByDate] = useState({});
@@ -69,6 +94,9 @@ export function BookingProvider({ children }) {
       }
       if (data.sitePhotos) {
         setSitePhotos(data.sitePhotos);
+      }
+      if (Array.isArray(data.portfolio)) {
+        setPortfolio(data.portfolio);
       }
       if (payCfg && payCfg.success) {
         setMidtransConfig({
@@ -100,6 +128,9 @@ export function BookingProvider({ children }) {
         }
         if (data.sitePhotos) {
           setSitePhotos(data.sitePhotos);
+        }
+        if (Array.isArray(data.portfolio)) {
+          setPortfolio(data.portfolio);
         }
         if (payCfg && payCfg.success) {
           setMidtransConfig({
@@ -280,6 +311,29 @@ export function BookingProvider({ children }) {
     await refreshStudioData();
   };
 
+  const addPortfolioItem = async ({ title, category, image, caption }) => {
+    const res = await apiRequest('/portfolio', {
+      method: 'POST',
+      body: JSON.stringify({ title, category, image, caption }),
+    });
+    if (Array.isArray(res.portfolio)) {
+      setPortfolio(res.portfolio);
+    }
+    await refreshStudioData();
+    return res.portfolio;
+  };
+
+  const deletePortfolioItem = async (id) => {
+    const res = await apiRequest(`/portfolio/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    if (Array.isArray(res.portfolio)) {
+      setPortfolio(res.portfolio);
+    }
+    await refreshStudioData();
+    return res.portfolio;
+  };
+
   return (
     <BookingContext.Provider
       value={{
@@ -288,6 +342,7 @@ export function BookingProvider({ children }) {
         blockedSlotsByDate,
         occupiedSlotsByDate,
         sitePhotos,
+        portfolio,
         midtransConfig,
         syncError,
         refreshStudioData,
@@ -306,6 +361,8 @@ export function BookingProvider({ children }) {
         updatePackageImage,
         updateSitePhotos,
         resetSitePhotos,
+        addPortfolioItem,
+        deletePortfolioItem,
       }}
     >
       {children}

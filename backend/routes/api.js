@@ -38,6 +38,8 @@ router.get('/studio/bootstrap', optionalAuth, StudioController.getBootstrap);
 router.put('/packages/:id', requireAuth, requireAdmin, StudioController.updatePackage);
 router.put('/site-photos', requireAuth, requireAdmin, StudioController.updateSitePhotos);
 router.post('/site-photos/reset', requireAuth, requireAdmin, StudioController.resetSitePhotos);
+router.post('/portfolio', requireAuth, requireStaff, StudioController.addPortfolioItem);
+router.delete('/portfolio/:id', requireAuth, requireStaff, StudioController.deletePortfolioItem);
 router.post('/slots/toggle', requireAuth, requireStaff, StudioController.toggleSlot);
 router.post('/slots/open-range', requireAuth, requireStaff, StudioController.openScheduleRange);
 

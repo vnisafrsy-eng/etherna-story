@@ -1,0 +1,26 @@
+[
+  {
+    "id": "pf-1",
+    "title": "Potret Wisuda Outdoor Kampus",
+    "category": "Wisuda",
+    "image": "/images/hero-graduation.jpg",
+    "caption": "Sesi sore dengan pencahayaan alami di area taman kampus.",
+    "createdBy": "Etherna Story Studio"
+  },
+  {
+    "id": "pf-2",
+    "title": "Momen Kelulusan Bersama Keluarga",
+    "category": "Wisuda",
+    "image": "/images/paket-wisuda.jpg",
+    "caption": "Potret formal & hangat setelah upacara kelulusan.",
+    "createdBy": "Etherna Story Studio"
+  },
+  {
+    "id": "pf-3",
+    "title": "Selebrasi Usai Sidang Skripsi",
+    "category": "Sidang Skripsi",
+    "image": "/images/paket-sidang.jpg",
+    "caption": "Dokumentasi candid bersama sahabat dan selempang kelulusan.",
+    "createdBy": "Etherna Story Studio"
+  }
+]

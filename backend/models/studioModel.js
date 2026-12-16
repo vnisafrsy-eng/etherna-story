@@ -7,6 +7,34 @@ import { hashPassword } from '../utils/security.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const SITE_PHOTOS_FILE = path.resolve(__dirname, '../data/site-photos.json');
+const PORTFOLIO_FILE = path.resolve(__dirname, '../data/portfolio.json');
+
+export const DEFAULT_PORTFOLIO = [
+  {
+    id: 'pf-1',
+    title: 'Potret Wisuda Outdoor Kampus',
+    category: 'Wisuda',
+    image: '/images/hero-graduation.jpg',
+    caption: 'Sesi sore dengan pencahayaan alami di area taman kampus.',
+    createdBy: 'Etherna Story Studio',
+  },
+  {
+    id: 'pf-2',
+    title: 'Momen Kelulusan Bersama Keluarga',
+    category: 'Wisuda',
+    image: '/images/paket-wisuda.jpg',
+    caption: 'Potret formal & hangat setelah upacara kelulusan.',
+    createdBy: 'Etherna Story Studio',
+  },
+  {
+    id: 'pf-3',
+    title: 'Selebrasi Usai Sidang Skripsi',
+    category: 'Sidang Skripsi',
+    image: '/images/paket-sidang.jpg',
+    caption: 'Dokumentasi candid bersama sahabat dan selempang kelulusan.',
+    createdBy: 'Etherna Story Studio',
+  },
+];
 
 export const DEFAULT_PACKAGES = [
   {
@@ -527,6 +555,46 @@ export const StudioModel = {
       sitePhotos: await this.getSitePhotos(),
       packages: await this.getPackages(),
     };
+  },
+
+  // === PORTOFOLIO FOTO (DISIMPAN DI FILE JSON LOKAL) ===
+  async getPortfolio() {
+    try {
+      const raw = await fs.readFile(PORTFOLIO_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [...DEFAULT_PORTFOLIO];
+    } catch {
+      return [...DEFAULT_PORTFOLIO];
+    }
+  },
+
+  async savePortfolio(items) {
+    await fs.mkdir(path.dirname(PORTFOLIO_FILE), { recursive: true });
+    await fs.writeFile(PORTFOLIO_FILE, JSON.stringify(items, null, 2), 'utf8');
+    return items;
+  },
+
+  async addPortfolioItem({ title, category, image, caption, createdBy }) {
+    const current = await this.getPortfolio();
+    const newItem = {
+      id: `pf-${Date.now()}`,
+      title: String(title || '').trim(),
+      category: String(category || 'Wisuda').trim() || 'Wisuda',
+      image: String(image || '').trim(),
+      caption: String(caption || '').trim(),
+      createdBy: String(createdBy || 'Tim Etherna Story').trim(),
+      createdAt: new Date().toISOString(),
+    };
+    const next = [newItem, ...current];
+    await this.savePortfolio(next);
+    return next;
+  },
+
+  async deletePortfolioItem(id) {
+    const current = await this.getPortfolio();
+    const next = current.filter((item) => item.id !== String(id));
+    await this.savePortfolio(next);
+    return next;
   },
 
   // === SCHEDULES (SLOTS) ===

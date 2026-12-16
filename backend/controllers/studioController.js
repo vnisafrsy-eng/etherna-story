@@ -26,10 +26,11 @@ export const StudioController = {
   async getBootstrap(req, res, next) {
     try {
       const staff = Boolean(req.user && isStudioStaffRole(req.user.role));
-      const [packages, sitePhotos, blockedSlotsByDate, occupiedSlotsByDate, orders] =
+      const [packages, sitePhotos, portfolio, blockedSlotsByDate, occupiedSlotsByDate, orders] =
         await Promise.all([
           StudioModel.getPackages(),
           StudioModel.getSitePhotos(),
+          StudioModel.getPortfolio(),
           StudioModel.getBlockedSlotsByDate(),
           StudioModel.getOccupiedSlotsByDate(staff),
           StudioModel.listOrdersForUser(req.user),
@@ -39,6 +40,7 @@ export const StudioController = {
         success: true,
         packages,
         sitePhotos,
+        portfolio,
         blockedSlotsByDate,
         occupiedSlotsByDate,
         orders,
@@ -121,6 +123,53 @@ export const StudioController = {
     try {
       const data = await StudioModel.resetSitePhotos();
       return res.status(200).json({ success: true, ...data });
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  async addPortfolioItem(req, res, next) {
+    try {
+      const title = String(req.body?.title || '').trim();
+      const category = String(req.body?.category || 'Wisuda').trim();
+      const caption = String(req.body?.caption || '').trim();
+      const rawImg = String(req.body?.image || '').trim();
+
+      if (!title) {
+        return res.status(400).json({
+          success: false,
+          message: 'Judul foto portofolio wajib diisi.',
+        });
+      }
+
+      const safeImg = sanitizeUrl(rawImg, {
+        allowRelative: true,
+        allowDataImage: true,
+      });
+      if (!safeImg) {
+        return res.status(400).json({
+          success: false,
+          message: 'Foto portofolio wajib dipilih atau menggunakan URL gambar yang valid.',
+        });
+      }
+
+      const portfolio = await StudioModel.addPortfolioItem({
+        title,
+        category,
+        image: safeImg,
+        caption,
+        createdBy: req.user?.name || 'Tim Etherna Story',
+      });
+      return res.status(201).json({ success: true, portfolio });
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  async deletePortfolioItem(req, res, next) {
+    try {
+      const portfolio = await StudioModel.deletePortfolioItem(req.params.id);
+      return res.status(200).json({ success: true, portfolio });
     } catch (error) {
       return next(error);
     }

@@ -18,6 +18,8 @@ import {
   Upload,
   RotateCcw,
   Trash2,
+  Images,
+  Plus,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -44,12 +46,15 @@ export default function AdminDashboard({
     packages,
     blockedSlotsByDate,
     sitePhotos,
+    portfolio,
     markOrderCompleted,
     toggleBlockedSlot,
     openScheduleRange,
     updatePackage,
     updateSitePhotos,
     resetSitePhotos,
+    addPortfolioItem,
+    deletePortfolioItem,
   } = useBooking();
 
   // Menu navigasi sidebar
@@ -79,6 +84,15 @@ export default function AdminDashboard({
   const [photoSavedKey, setPhotoSavedKey] = useState('');
   const [photoError, setPhotoError] = useState('');
 
+  // Tampilan 4B: Portofolio Foto (Admin & Fotografer)
+  const [pfTitle, setPfTitle] = useState('');
+  const [pfCategory, setPfCategory] = useState('Wisuda');
+  const [pfCaption, setPfCaption] = useState('');
+  const [pfImage, setPfImage] = useState('');
+  const [pfSubmitting, setPfSubmitting] = useState(false);
+  const [pfNotice, setPfNotice] = useState('');
+  const [pfError, setPfError] = useState('');
+
   // Tampilan 5: Kelola Akun
   const [accountRoleFilter, setAccountRoleFilter] = useState('Semua');
   const [accountSearch, setAccountSearch] = useState('');
@@ -107,6 +121,7 @@ export default function AdminDashboard({
     { id: 'jadwal', label: 'Jadwal Foto Hari Ini', icon: CalendarClock },
     { id: 'slot', label: 'Atur Jam Buka Studio', icon: Clock },
     { id: 'laporan', label: 'Laporan Pemasukan', icon: Wallet },
+    { id: 'portofolio', label: 'Portofolio Foto', icon: Images },
     ...(isAdminOnly
       ? [
           { id: 'paket', label: 'Paket & Foto', icon: Package },
@@ -346,6 +361,59 @@ export default function AdminDashboard({
       setTimeout(() => setPhotoSavedKey(''), 2200);
     } catch (err) {
       setPhotoError(err?.message || 'Gagal mengembalikan foto awal.');
+    }
+  };
+
+  const handlePortfolioFileSelect = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setPfError('');
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file);
+      setPfImage(dataUrl);
+    } catch (err) {
+      setPfError(err?.message || 'Gagal memuat file foto portofolio.');
+    }
+  };
+
+  const handleAddPortfolio = async (e) => {
+    e.preventDefault();
+    setPfError('');
+    setPfNotice('');
+    if (!pfTitle.trim()) {
+      setPfError('Judul foto portofolio wajib diisi.');
+      return;
+    }
+    if (!pfImage.trim()) {
+      setPfError('Pilih foto dari perangkat atau masukkan URL gambar.');
+      return;
+    }
+    setPfSubmitting(true);
+    try {
+      await addPortfolioItem({
+        title: pfTitle.trim(),
+        category: pfCategory,
+        image: pfImage.trim(),
+        caption: pfCaption.trim(),
+      });
+      setPfTitle('');
+      setPfCaption('');
+      setPfImage('');
+      setPfNotice('Foto portofolio berhasil ditambahkan ke halaman depan.');
+      setTimeout(() => setPfNotice(''), 2800);
+    } catch (err) {
+      setPfError(err?.message || 'Gagal menambahkan foto portofolio.');
+    } finally {
+      setPfSubmitting(false);
+    }
+  };
+
+  const handleDeletePortfolio = async (id) => {
+    setPfError('');
+    try {
+      await deletePortfolioItem(id);
+    } catch (err) {
+      setPfError(err?.message || 'Gagal menghapus foto portofolio.');
     }
   };
 
@@ -1304,6 +1372,226 @@ export default function AdminDashboard({
                   </div>
                 </div>
               </section>
+            </div>
+          )}
+
+          {/* =========================================================
+              TAMPILAN 4B: PORTOFOLIO FOTO (ADMIN & FOTOGRAFER)
+          ========================================================= */}
+          {activeMenu === 'portofolio' && (
+            <div className="space-y-8">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E4D7C8] pb-5">
+                <div className="space-y-1">
+                  <h1 className="font-serif text-3xl font-bold text-[#261A12]">
+                    Portofolio Foto Studio
+                  </h1>
+                  <p className="text-sm text-[#6E5A4C]">
+                    Tambahkan atau kelola contoh hasil foto Etherna Story yang ditampilkan di halaman depan.
+                  </p>
+                </div>
+                <span className="text-xs font-semibold text-[#4A3222] bg-[#F5ECE1] border border-[#D4BEAA] px-3 py-1.5 rounded-lg shrink-0">
+                  {portfolio.length} foto portofolio
+                </span>
+              </div>
+
+              {pfError && (
+                <div className="p-3.5 rounded-lg bg-[#FDF2F0] border border-[#E5B8B2] text-xs font-medium text-[#A63A2B]">
+                  {pfError}
+                </div>
+              )}
+              {pfNotice && (
+                <div className="p-3.5 rounded-lg bg-[#EEF4EB] border border-[#C6D8BE] text-xs font-medium text-[#2F5233]">
+                  {pfNotice}
+                </div>
+              )}
+
+              {/* Form Input Portofolio Baru */}
+              <form
+                onSubmit={handleAddPortfolio}
+                className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-5"
+              >
+                <div className="space-y-1 border-b border-[#E4D7C8] pb-3.5">
+                  <h2 className="font-serif text-xl font-bold text-[#261A12]">
+                    Tambah Foto Portofolio Baru
+                  </h2>
+                  <p className="text-xs text-[#6E5A4C]">
+                    Admin maupun Fotografer dapat mengunggah hasil pemotretan terbaik untuk ditampilkan ke calon pelanggan.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  <div className="lg:col-span-4 space-y-2.5">
+                    <div className="aspect-[4/3] w-full rounded-lg overflow-hidden bg-[#EFE6DA] border border-[#E4D7C8] flex items-center justify-center">
+                      {pfImage ? (
+                        <img
+                          src={pfImage}
+                          alt="Pratinjau portofolio"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="text-center p-4 space-y-1.5 text-[#6E5A4C]">
+                          <Images className="w-7 h-7 mx-auto opacity-60" />
+                          <p className="text-xs">Belum ada foto dipilih</p>
+                        </div>
+                      )}
+                    </div>
+                    <label className="w-full cursor-pointer inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#F5ECE1] hover:bg-[#EFE6DA] border border-[#D4BEAA] text-xs font-semibold text-[#4A3222] transition-colors">
+                      <Upload className="w-3.5 h-3.5" />
+                      Upload Foto dari Perangkat
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handlePortfolioFileSelect}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="lg:col-span-8 space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="pf-title"
+                          className="block text-xs font-semibold text-[#261A12]"
+                        >
+                          Judul Foto
+                        </label>
+                        <input
+                          id="pf-title"
+                          type="text"
+                          value={pfTitle}
+                          onChange={(e) => setPfTitle(e.target.value)}
+                          placeholder="Contoh: Potret Wisuda UI Depok"
+                          className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2.5 text-sm text-[#261A12]"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="pf-category"
+                          className="block text-xs font-semibold text-[#261A12]"
+                        >
+                          Kategori
+                        </label>
+                        <select
+                          id="pf-category"
+                          value={pfCategory}
+                          onChange={(e) => setPfCategory(e.target.value)}
+                          className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2.5 text-sm text-[#261A12]"
+                        >
+                          <option value="Wisuda">Wisuda</option>
+                          <option value="Sidang Skripsi">Sidang Skripsi</option>
+                          <option value="Studio">Studio</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="pf-image-url"
+                        className="block text-xs font-semibold text-[#261A12]"
+                      >
+                        Atau Link URL Gambar (opsional jika tidak upload file)
+                      </label>
+                      <input
+                        id="pf-image-url"
+                        type="text"
+                        value={pfImage}
+                        onChange={(e) => setPfImage(e.target.value)}
+                        placeholder="https://... atau /images/..."
+                        className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2 text-xs sm:text-sm text-[#261A12]"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="pf-caption"
+                        className="block text-xs font-semibold text-[#261A12]"
+                      >
+                        Keterangan Singkat (Opsional)
+                      </label>
+                      <input
+                        id="pf-caption"
+                        type="text"
+                        value={pfCaption}
+                        onChange={(e) => setPfCaption(e.target.value)}
+                        placeholder="Contoh: Sesi golden hour bersama keluarga di taman kampus."
+                        className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2.5 text-sm text-[#261A12]"
+                      />
+                    </div>
+
+                    <div className="pt-1">
+                      <button
+                        type="submit"
+                        disabled={pfSubmitting}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] disabled:opacity-60 text-[#FFFFFF] text-xs font-semibold transition-colors"
+                      >
+                        <Plus className="w-4 h-4" />
+                        {pfSubmitting ? 'Menyimpan...' : 'Tambahkan ke Portofolio'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </form>
+
+              {/* Daftar Foto Portofolio Saat Ini */}
+              <div className="space-y-4">
+                <h2 className="font-serif text-xl font-bold text-[#261A12]">
+                  Daftar Foto yang Ditampilkan
+                </h2>
+                {portfolio.length === 0 ? (
+                  <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-8 text-center text-sm text-[#6E5A4C]">
+                    Belum ada foto portofolio. Silakan tambahkan foto pertama di form atas.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+                    {portfolio.map((item) => (
+                      <div
+                        key={item.id}
+                        className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg overflow-hidden flex flex-col justify-between"
+                      >
+                        <div>
+                          <div className="aspect-[4/3] bg-[#EFE6DA] overflow-hidden relative">
+                            <img
+                              src={item.image}
+                              alt={item.title}
+                              className="w-full h-full object-cover"
+                            />
+                            <span className="absolute top-3 left-3 text-[11px] font-semibold px-2.5 py-1 rounded bg-[#FFFFFF]/95 text-[#4A3222] border border-[#E4D7C8]">
+                              {item.category || 'Wisuda'}
+                            </span>
+                          </div>
+                          <div className="p-4 space-y-1.5">
+                            <h3 className="font-serif text-base font-bold text-[#261A12]">
+                              {item.title}
+                            </h3>
+                            {item.caption && (
+                              <p className="text-xs text-[#6E5A4C] leading-relaxed">
+                                {item.caption}
+                              </p>
+                            )}
+                            {item.createdBy && (
+                              <p className="text-[11px] text-[#9A8577]">
+                                Diunggah oleh: {item.createdBy}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="px-4 pb-4 pt-2 border-t border-[#E4D7C8] flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePortfolio(item.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5B8B2] text-xs font-semibold text-[#A63A2B] hover:bg-[#FDF2F0] transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Hapus Foto
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
