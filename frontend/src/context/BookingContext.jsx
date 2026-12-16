@@ -6,32 +6,71 @@ import { useAuth } from './AuthContext';
 const DEFAULT_PACKAGES = [
   {
     id: 'wisuda',
-    name: 'Paket Wisuda (Graduation)',
-    badge: 'Favorit Wisudawan',
+    name: 'Paket Wisuda (Sendiri)',
+    badge: 'Signature • Prestige • Personal',
     pricePerHour: HOURLY_RATE,
+    pricingMode: 'fixed',
+    variants: ['Signature', 'Prestige', 'Personal'],
     image: '/images/paket-wisuda.jpg',
     shortDesc:
-      'Cocok untuk foto kelulusan sendiri, bersama orang tua, maupun teman satu fakultas.',
+      'Sesi foto wisuda personal dengan pilihan konsep Signature, Prestige, atau Personal.',
     facilities: [
-      'Sesi foto di studio atau area kampus terdekat',
+      'Tersedia pilihan paket: Signature, Prestige, atau Personal',
       'Semua file foto resolusi penuh dikirim lewat Google Drive',
-      '10 foto edit warna & cahaya terbaik per jam pemotretan',
+      'File edit pilihan terbaik per jam pemotretan',
       'Bebas bawa toga, selempang, buket bunga, dan properti wisuda',
     ],
   },
   {
     id: 'sidang',
-    name: 'Paket Sidang Skripsi',
-    badge: 'Ringkas & Cepat',
+    name: 'Paket Sidang Skripsi (Sendiri)',
+    badge: 'Hasil Foto Saja',
     pricePerHour: HOURLY_RATE,
+    pricingMode: 'fixed',
+    variants: [],
     image: '/images/paket-sidang.jpg',
     shortDesc:
-      'Abadikan momen lega setelah keluar ruang sidang skripsi bersama dosen atau sahabat.',
+      'Dokumentasi momen selesai sidang skripsi untuk 1 orang (hanya mendapatkan hasil foto saja).',
     facilities: [
-      'Foto formal & candid di koridor atau taman kampus',
+      'Hanya mendapatkan hasil foto saja (tanpa file edit & tanpa kolase)',
       'Semua file foto resolusi penuh dikirim lewat Google Drive',
-      '5 foto edit warna cepat di hari yang sama untuk media sosial',
-      'Bisa dipakai sendiri maupun patungan bersama teman sejurusan',
+      'Sesi foto di koridor, ruang tunggu, atau taman kampus',
+    ],
+  },
+  {
+    id: 'grup-wisuda',
+    name: 'Paket Grup Wisuda',
+    badge: 'Grup 1–12 Orang',
+    pricePerHour: 150000,
+    pricingMode: 'per_person',
+    variants: [],
+    image: '/images/hero-graduation.jpg',
+    shortDesc:
+      'Foto wisuda bareng sahabat atau satu jurusan (hitung per orang per jam).',
+    facilities: [
+      '1–5 orang: Rp 150.000 / orang / jam',
+      '6–8 orang: Rp 120.000 / orang / jam',
+      '9–12 orang: Rp 120.000 / orang / jam',
+      'Include: File edit pilihan terbaik',
+      'Include: Kolase feed IG siap unggah',
+    ],
+  },
+  {
+    id: 'grup-sidang',
+    name: 'Paket Grup Sidang',
+    badge: 'Grup 1–12 Orang',
+    pricePerHour: 150000,
+    pricingMode: 'per_person',
+    variants: [],
+    image: '/images/paket-sidang.jpg',
+    shortDesc:
+      'Rayakan momen kelulusan sidang bersama teman sekelompok (hitung per orang per jam).',
+    facilities: [
+      '1–5 orang: Rp 150.000 / orang / jam',
+      '6–8 orang: Rp 120.000 / orang / jam',
+      '9–12 orang: Rp 120.000 / orang / jam',
+      'Include: File edit pilihan terbaik',
+      'Include: Kolase feed IG siap unggah',
     ],
   },
 ];
@@ -193,10 +232,17 @@ export function BookingProvider({ children }) {
     return { isFull: false, reason: 'Tersedia' };
   };
 
-  const createBooking = async ({ packageId, dateStr, slotIds, notes }) => {
+  const createBooking = async ({
+    packageId,
+    dateStr,
+    slotIds,
+    notes,
+    groupSize = 1,
+    variant = '',
+  }) => {
     const res = await apiRequest('/orders', {
       method: 'POST',
-      body: JSON.stringify({ packageId, dateStr, slotIds, notes }),
+      body: JSON.stringify({ packageId, dateStr, slotIds, notes, groupSize, variant }),
     });
     await refreshStudioData();
     return res.order;

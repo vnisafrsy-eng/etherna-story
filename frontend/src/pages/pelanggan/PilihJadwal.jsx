@@ -30,6 +30,8 @@ export default function PilihJadwal({
   }, [today]);
 
   const [selectedPackageId, setSelectedPackageId] = useState(initialPackageId || '');
+  const [selectedVariant, setSelectedVariant] = useState('Signature');
+  const [groupSize, setGroupSize] = useState(3);
   const [selectedDate, setSelectedDate] = useState(today);
   const [selectedSlots, setSelectedSlots] = useState([]);
   const [notes, setNotes] = useState('');
@@ -76,7 +78,14 @@ export default function PilihJadwal({
   };
 
   const durationHours = selectedSlots.length;
-  const pricePerHour = selectedPackage?.pricePerHour || HOURLY_RATE;
+  const isGroupPackage =
+    selectedPackage?.pricingMode === 'per_person' ||
+    selectedPackage?.id === 'grup-wisuda' ||
+    selectedPackage?.id === 'grup-sidang';
+  const ratePerPerson = groupSize <= 5 ? 150000 : 120000;
+  const pricePerHour = isGroupPackage
+    ? ratePerPerson * groupSize
+    : selectedPackage?.pricePerHour || HOURLY_RATE;
   const totalPayment = durationHours * pricePerHour;
 
   const handleProceed = async () => {
@@ -100,6 +109,8 @@ export default function PilihJadwal({
         dateStr: selectedDate,
         slotIds: selectedSlots,
         notes,
+        groupSize: isGroupPackage ? groupSize : 1,
+        variant: selectedPackage.id === 'wisuda' ? selectedVariant : '',
       });
     } catch (err) {
       setErrorMsg(err?.message || 'Gagal membuat pesanan. Silakan coba lagi.');
@@ -169,7 +180,11 @@ export default function PilihJadwal({
 
                     <div className="pt-2 border-t border-[#E4D7C8] flex items-center justify-between text-xs">
                       <span className="font-bold text-[#261A12] tabular-nums">
-                        Rp {pkg.pricePerHour.toLocaleString('id-ID')} / jam
+                        {pkg.pricingMode === 'per_person' ||
+                        pkg.id === 'grup-wisuda' ||
+                        pkg.id === 'grup-sidang'
+                          ? 'Rp 120rb–150rb / org / jam'
+                          : `Rp ${pkg.pricePerHour.toLocaleString('id-ID')} / jam`}
                       </span>
                       <span
                         className={
@@ -185,6 +200,100 @@ export default function PilihJadwal({
                 );
               })}
             </div>
+
+            {/* Opsi Tambahan untuk Paket Wisuda Sendiri (Signature / Prestige / Personal) */}
+            {selectedPackage?.id === 'wisuda' && (
+              <div className="pt-4 border-t border-[#E4D7C8] space-y-2.5">
+                <p className="text-xs font-semibold text-[#261A12]">
+                  Pilih Jenis Paket Wisuda (Rp 350.000 / jam):
+                </p>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {['Signature', 'Prestige', 'Personal'].map((v) => {
+                    const active = selectedVariant === v;
+                    return (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => setSelectedVariant(v)}
+                        className={`py-2.5 px-3 rounded-lg border text-xs font-semibold transition-colors ${
+                          active
+                            ? 'bg-[#4A3222] text-[#FFFFFF] border-[#4A3222]'
+                            : 'bg-[#FAF6F0] text-[#261A12] border-[#E4D7C8] hover:border-[#4A3222]'
+                        }`}
+                      >
+                        {v}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Keterangan Paket Sidang Sendiri */}
+            {selectedPackage?.id === 'sidang' && (
+              <div className="pt-4 border-t border-[#E4D7C8]">
+                <p className="text-xs text-[#6E5A4C] bg-[#FAF6F0] border border-[#E4D7C8] rounded-lg px-3.5 py-2.5">
+                  Paket Sidang Skripsi (Sendiri) hanya mendapatkan <strong className="text-[#261A12]">hasil foto saja</strong> via Google Drive (tanpa file edit &amp; tanpa kolase).
+                </p>
+              </div>
+            )}
+
+            {/* Opsi Jumlah Orang untuk Paket Grup Wisuda / Grup Sidang */}
+            {isGroupPackage && (
+              <div className="pt-4 border-t border-[#E4D7C8] space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-[#261A12]">
+                      Jumlah Anggota Grup (1–12 orang)
+                    </p>
+                    <p className="text-[11px] text-[#6E5A4C]">
+                      Include: File Edit &amp; Kolase Feed IG • Hitungan per jam
+                    </p>
+                  </div>
+                  <div className="inline-flex items-center gap-2 bg-[#FAF6F0] border border-[#E4D7C8] rounded-lg p-1 self-start">
+                    <button
+                      type="button"
+                      onClick={() => setGroupSize((n) => Math.max(1, n - 1))}
+                      className="w-8 h-8 rounded bg-[#FFFFFF] border border-[#E4D7C8] text-sm font-bold text-[#261A12] hover:bg-[#EFE6DA]"
+                    >
+                      -
+                    </button>
+                    <span className="w-16 text-center text-xs font-bold text-[#261A12] tabular-nums">
+                      {groupSize} orang
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setGroupSize((n) => Math.min(12, n + 1))}
+                      className="w-8 h-8 rounded bg-[#FFFFFF] border border-[#E4D7C8] text-sm font-bold text-[#261A12] hover:bg-[#EFE6DA]"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                  {[
+                    { label: '1–5 orang', rate: 'Rp 150.000/org/jam', active: groupSize <= 5, preset: 3 },
+                    { label: '6–8 orang', rate: 'Rp 120.000/org/jam', active: groupSize >= 6 && groupSize <= 8, preset: 6 },
+                    { label: '9–12 orang', rate: 'Rp 120.000/org/jam', active: groupSize >= 9, preset: 9 },
+                  ].map((tier) => (
+                    <button
+                      key={tier.label}
+                      type="button"
+                      onClick={() => setGroupSize(tier.preset)}
+                      className={`p-2.5 rounded-lg border text-left transition-colors ${
+                        tier.active
+                          ? 'border-[#4A3222] bg-[#F5ECE1]/70 text-[#261A12]'
+                          : 'border-[#E4D7C8] bg-[#FAF6F0] text-[#6E5A4C]'
+                      }`}
+                    >
+                      <p className="font-semibold text-[#261A12]">{tier.label}</p>
+                      <p className="text-[11px] tabular-nums">{tier.rate}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Langkah 2: Pilih Tanggal */}
@@ -358,6 +467,8 @@ export default function PilihJadwal({
                 <span className="text-[#6E5A4C]">Nama Paket</span>
                 <span className="font-semibold text-[#261A12] text-right">
                   {selectedPackage ? selectedPackage.name : 'Belum dipilih'}
+                  {selectedPackage?.id === 'wisuda' ? ` (${selectedVariant})` : ''}
+                  {isGroupPackage ? ` (${groupSize} orang)` : ''}
                 </span>
               </div>
 
@@ -395,7 +506,10 @@ export default function PilihJadwal({
                 </span>
               </div>
               <p className="text-xs text-[#6E5A4C] leading-relaxed">
-                Tarif Rp {pricePerHour.toLocaleString('id-ID')} / jam • Harga sudah terkunci dan tidak akan berubah
+                {isGroupPackage
+                  ? `${groupSize} orang × Rp ${ratePerPerson.toLocaleString('id-ID')}/org/jam = Rp ${pricePerHour.toLocaleString('id-ID')}/jam`
+                  : `Tarif Rp ${pricePerHour.toLocaleString('id-ID')} / jam`}{' '}
+                • Harga sudah terkunci dan tidak akan berubah
               </p>
             </div>
 

@@ -215,6 +215,8 @@ export const StudioController = {
       const dateStr = String(req.body?.dateStr || '');
       const rawSlots = Array.isArray(req.body?.slotIds) ? req.body.slotIds : [];
       const notes = String(req.body?.notes || '').trim();
+      const groupSize = Number(req.body?.groupSize || 1);
+      const variant = String(req.body?.variant || '').trim();
 
       if (!packageId) {
         return res.status(400).json({ success: false, message: 'Pilih paket foto terlebih dahulu.' });
@@ -252,12 +254,24 @@ export const StudioController = {
         }
       }
 
+      if (
+        (packageId === 'grup-wisuda' || packageId === 'grup-sidang') &&
+        (!Number.isInteger(groupSize) || groupSize < 1 || groupSize > 12)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Jumlah anggota grup harus antara 1 sampai 12 orang.',
+        });
+      }
+
       const order = await StudioModel.createBookingTransactional({
         user: req.user,
         packageId,
         dateStr,
         slotIds,
         notes,
+        groupSize,
+        variant,
       });
 
       return res.status(201).json({ success: true, order });

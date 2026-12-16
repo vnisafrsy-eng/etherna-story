@@ -205,20 +205,24 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
         </div>
       </section>
 
-      {/* 2. PILIHAN 2 PAKET UTAMA BERDAMPINGAN */}
+      {/* 2. PILIHAN PAKET UTAMA (SENDIRI & GRUP) */}
       <section id="paket-foto" className="space-y-8 pt-6 border-t border-[#E4D7C8]">
         <div className="max-w-2xl space-y-2">
           <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#261A12]">
             Pilih Paket Foto
           </h2>
           <p className="text-sm sm:text-base text-[#6E5A4C]">
-            Tarif flat Rp 350.000 / jam untuk kedua paket. Harga sudah terkunci dan tidak akan berubah.
+            Tersedia paket sendiri (Rp 350.000 / jam) maupun paket grup (1–5 orang Rp 150.000/orang/jam; 6–12 orang Rp 120.000/orang/jam).
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {packages.map((pkg, idx) => {
             const isPrimaryBadge = idx === 0;
+            const isPerPerson =
+              pkg.pricingMode === 'per_person' ||
+              pkg.id === 'grup-wisuda' ||
+              pkg.id === 'grup-sidang';
             return (
               <div
                 key={pkg.id}
@@ -260,9 +264,13 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
 
                     <div className="text-right shrink-0">
                       <p className="text-lg sm:text-xl font-bold text-[#261A12] tabular-nums">
-                        Rp {pkg.pricePerHour.toLocaleString('id-ID')}
+                        {isPerPerson
+                          ? 'Rp 120rb–150rb'
+                          : `Rp ${pkg.pricePerHour.toLocaleString('id-ID')}`}
                       </p>
-                      <p className="text-xs text-[#6E5A4C]">per jam</p>
+                      <p className="text-xs text-[#6E5A4C]">
+                        {isPerPerson ? 'per orang / jam' : 'per jam'}
+                      </p>
                     </div>
                   </div>
 

@@ -39,32 +39,71 @@ export const DEFAULT_PORTFOLIO = [
 export const DEFAULT_PACKAGES = [
   {
     id: 'wisuda',
-    name: 'Paket Wisuda (Graduation)',
-    badge: 'Favorit Wisudawan',
+    name: 'Paket Wisuda (Sendiri)',
+    badge: 'Signature • Prestige • Personal',
     pricePerHour: 350000,
+    pricingMode: 'fixed',
+    variants: ['Signature', 'Prestige', 'Personal'],
     image: '/images/paket-wisuda.jpg',
     shortDesc:
-      'Cocok untuk foto kelulusan sendiri, bersama orang tua, maupun teman satu fakultas.',
+      'Sesi foto wisuda personal dengan pilihan konsep Signature, Prestige, atau Personal.',
     facilities: [
-      'Sesi foto di studio atau area kampus terdekat',
+      'Tersedia pilihan paket: Signature, Prestige, atau Personal',
       'Semua file foto resolusi penuh dikirim lewat Google Drive',
-      '10 foto edit warna & cahaya terbaik per jam pemotretan',
+      'File edit pilihan terbaik per jam pemotretan',
       'Bebas bawa toga, selempang, buket bunga, dan properti wisuda',
     ],
   },
   {
     id: 'sidang',
-    name: 'Paket Sidang Skripsi',
-    badge: 'Ringkas & Cepat',
+    name: 'Paket Sidang Skripsi (Sendiri)',
+    badge: 'Hasil Foto Saja',
     pricePerHour: 350000,
+    pricingMode: 'fixed',
+    variants: [],
     image: '/images/paket-sidang.jpg',
     shortDesc:
-      'Abadikan momen lega setelah keluar ruang sidang skripsi bersama dosen atau sahabat.',
+      'Dokumentasi momen selesai sidang skripsi untuk 1 orang (hanya mendapatkan hasil foto saja).',
     facilities: [
-      'Foto formal & candid di koridor atau taman kampus',
+      'Hanya mendapatkan hasil foto saja (tanpa file edit & tanpa kolase)',
       'Semua file foto resolusi penuh dikirim lewat Google Drive',
-      '5 foto edit warna cepat di hari yang sama untuk media sosial',
-      'Bisa dipakai sendiri maupun patungan bersama teman sejurusan',
+      'Sesi foto di koridor, ruang tunggu, atau taman kampus',
+    ],
+  },
+  {
+    id: 'grup-wisuda',
+    name: 'Paket Grup Wisuda',
+    badge: 'Grup 1–12 Orang',
+    pricePerHour: 150000,
+    pricingMode: 'per_person',
+    variants: [],
+    image: '/images/hero-graduation.jpg',
+    shortDesc:
+      'Foto wisuda bareng sahabat atau satu jurusan (hitung per orang per jam).',
+    facilities: [
+      '1–5 orang: Rp 150.000 / orang / jam',
+      '6–8 orang: Rp 120.000 / orang / jam',
+      '9–12 orang: Rp 120.000 / orang / jam',
+      'Include: File edit pilihan terbaik',
+      'Include: Kolase feed IG siap unggah',
+    ],
+  },
+  {
+    id: 'grup-sidang',
+    name: 'Paket Grup Sidang',
+    badge: 'Grup 1–12 Orang',
+    pricePerHour: 150000,
+    pricingMode: 'per_person',
+    variants: [],
+    image: '/images/paket-sidang.jpg',
+    shortDesc:
+      'Rayakan momen kelulusan sidang bersama teman sekelompok (hitung per orang per jam).',
+    facilities: [
+      '1–5 orang: Rp 150.000 / orang / jam',
+      '6–8 orang: Rp 120.000 / orang / jam',
+      '9–12 orang: Rp 120.000 / orang / jam',
+      'Include: File edit pilihan terbaik',
+      'Include: Kolase feed IG siap unggah',
     ],
   },
 ];
@@ -139,7 +178,9 @@ function mapServiceRow(row) {
     serviceId: Number(row.service_id),
     name: row.service_name,
     badge: row.badge || def.badge,
-    pricePerHour: Math.round(Number(row.price_per_hour) || 350000),
+    pricePerHour: Math.round(Number(row.price_per_hour) || def.pricePerHour || 350000),
+    pricingMode: def.pricingMode || 'fixed',
+    variants: def.variants || [],
     image: row.image || def.image,
     shortDesc: row.description || def.shortDesc,
     facilities: parseJsonField(row.facilities, def.facilities),
@@ -338,25 +379,28 @@ export const StudioModel = {
 
     // Tidak ada seeding akun dummy: akun dikelola langsung melalui database / pendaftaran pengguna
 
-    // Seed default services jika kosong
-    const [svcCnt] = await pool.query('SELECT COUNT(*) AS cnt FROM services');
-    if (Number(svcCnt[0]?.cnt || 0) === 0) {
-      for (const pkg of DEFAULT_PACKAGES) {
-        await pool.query(
-          `INSERT INTO services
-           (slug, service_name, badge, description, price_per_hour, image, facilities, status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'active')`,
-          [
-            pkg.id,
-            pkg.name,
-            pkg.badge,
-            pkg.shortDesc,
-            pkg.pricePerHour,
-            pkg.image,
-            JSON.stringify(pkg.facilities),
-          ]
-        );
-      }
+    // Pastikan semua paket default tersedia dan sinkron di tabel services
+    for (const pkg of DEFAULT_PACKAGES) {
+      await pool.query(
+        `INSERT INTO services
+         (slug, service_name, badge, description, price_per_hour, image, facilities, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'active')
+         ON DUPLICATE KEY UPDATE
+           service_name = VALUES(service_name),
+           badge = VALUES(badge),
+           description = VALUES(description),
+           facilities = VALUES(facilities),
+           status = 'active'`,
+        [
+          pkg.id,
+          pkg.name,
+          pkg.badge,
+          pkg.shortDesc,
+          pkg.pricePerHour,
+          pkg.image,
+          JSON.stringify(pkg.facilities),
+        ]
+      );
     }
   },
 
@@ -837,7 +881,15 @@ export const StudioModel = {
     return hydrated[0] || null;
   },
 
-  async createBookingTransactional({ user, packageId, dateStr, slotIds, notes }) {
+  async createBookingTransactional({
+    user,
+    packageId,
+    dateStr,
+    slotIds,
+    notes,
+    groupSize = 1,
+    variant = '',
+  }) {
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
@@ -901,8 +953,30 @@ export const StudioModel = {
       const firstTimes = slotIdToTimes(slotIds[0]);
       const lastTimes = slotIdToTimes(slotIds[slotIds.length - 1]);
       const duration = slotIds.length;
-      const totalPrice = duration * svc.pricePerHour;
-      const eventType = svc.id === 'sidang' ? 'sidang' : 'graduation';
+
+      let effectivePricePerHour = svc.pricePerHour;
+      let detailPrefix = '';
+      if (svc.pricingMode === 'per_person') {
+        const safeGroupSize = Math.min(12, Math.max(1, Number(groupSize) || 1));
+        const ratePerPerson = safeGroupSize <= 5 ? 150000 : 120000;
+        effectivePricePerHour = ratePerPerson * safeGroupSize;
+        detailPrefix = `[Grup ${safeGroupSize} orang • Rp ${ratePerPerson.toLocaleString('id-ID')}/orang/jam]`;
+      } else if (svc.id === 'wisuda') {
+        const allowedVariants = ['Signature', 'Prestige', 'Personal'];
+        const cleanVariant = allowedVariants.includes(String(variant || '').trim())
+          ? String(variant).trim()
+          : 'Signature';
+        detailPrefix = `[Paket Wisuda: ${cleanVariant}]`;
+      } else if (svc.id === 'sidang') {
+        detailPrefix = '[Sidang Sendiri: Hasil Foto Saja]';
+      }
+
+      const totalPrice = duration * effectivePricePerHour;
+      const eventType =
+        svc.id === 'sidang' || svc.id === 'grup-sidang' ? 'sidang' : 'graduation';
+      const combinedNotes = [detailPrefix, String(notes || '').trim()]
+        .filter(Boolean)
+        .join(' — ');
       const bookingCode = `ES-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
 
       const [bRes] = await conn.query(
@@ -919,9 +993,9 @@ export const StudioModel = {
           firstTimes.startTime,
           lastTimes.endTime,
           duration,
-          svc.pricePerHour,
+          effectivePricePerHour,
           totalPrice,
-          notes || '',
+          combinedNotes,
         ]
       );
       const newBookingId = bRes.insertId;
