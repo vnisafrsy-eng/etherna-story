@@ -166,6 +166,49 @@ export const StudioController = {
     }
   },
 
+  async updatePortfolioItem(req, res, next) {
+    try {
+      const title = String(req.body?.title || '').trim();
+      const category = String(req.body?.category || 'Wisuda').trim();
+      const caption = String(req.body?.caption || '').trim();
+      const rawImg = String(req.body?.image || '').trim();
+
+      if (!title) {
+        return res.status(400).json({
+          success: false,
+          message: 'Judul foto portofolio wajib diisi.',
+        });
+      }
+
+      const safeImg = sanitizeUrl(rawImg, {
+        allowRelative: true,
+        allowDataImage: true,
+      });
+      if (!safeImg) {
+        return res.status(400).json({
+          success: false,
+          message: 'Foto portofolio wajib dipilih atau menggunakan URL gambar yang valid.',
+        });
+      }
+
+      const portfolio = await StudioModel.updatePortfolioItem(req.params.id, {
+        title,
+        category,
+        image: safeImg,
+        caption,
+      });
+      if (!portfolio) {
+        return res.status(404).json({
+          success: false,
+          message: 'Foto portofolio tidak ditemukan.',
+        });
+      }
+      return res.status(200).json({ success: true, portfolio });
+    } catch (error) {
+      return next(error);
+    }
+  },
+
   async deletePortfolioItem(req, res, next) {
     try {
       const portfolio = await StudioModel.deletePortfolioItem(req.params.id);

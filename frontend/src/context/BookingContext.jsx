@@ -369,6 +369,18 @@ export function BookingProvider({ children }) {
     return res.portfolio;
   };
 
+  const updatePortfolioItem = async (id, { title, category, image, caption }) => {
+    const res = await apiRequest(`/portfolio/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ title, category, image, caption }),
+    });
+    if (Array.isArray(res.portfolio)) {
+      setPortfolio(res.portfolio);
+    }
+    await refreshStudioData();
+    return res.portfolio;
+  };
+
   const deletePortfolioItem = async (id) => {
     const res = await apiRequest(`/portfolio/${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -408,6 +420,7 @@ export function BookingProvider({ children }) {
         updateSitePhotos,
         resetSitePhotos,
         addPortfolioItem,
+        updatePortfolioItem,
         deletePortfolioItem,
       }}
     >

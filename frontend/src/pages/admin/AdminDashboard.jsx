@@ -20,6 +20,7 @@ import {
   Trash2,
   Images,
   Plus,
+  Pencil,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -54,6 +55,7 @@ export default function AdminDashboard({
     updateSitePhotos,
     resetSitePhotos,
     addPortfolioItem,
+    updatePortfolioItem,
     deletePortfolioItem,
   } = useBooking();
 
@@ -85,6 +87,7 @@ export default function AdminDashboard({
   const [photoError, setPhotoError] = useState('');
 
   // Tampilan 4B: Portofolio Foto (Admin & Fotografer)
+  const [editingPfId, setEditingPfId] = useState(null);
   const [pfTitle, setPfTitle] = useState('');
   const [pfCategory, setPfCategory] = useState('Wisuda');
   const [pfCaption, setPfCaption] = useState('');
@@ -376,6 +379,25 @@ export default function AdminDashboard({
     }
   };
 
+  const resetPortfolioForm = () => {
+    setEditingPfId(null);
+    setPfTitle('');
+    setPfCategory('Wisuda');
+    setPfCaption('');
+    setPfImage('');
+  };
+
+  const handleStartEditPortfolio = (item) => {
+    setPfError('');
+    setPfNotice('');
+    setEditingPfId(item.id);
+    setPfTitle(item.title || '');
+    setPfCategory(item.category || 'Wisuda');
+    setPfCaption(item.caption || '');
+    setPfImage(item.image || '');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleAddPortfolio = async (e) => {
     e.preventDefault();
     setPfError('');
@@ -390,19 +412,33 @@ export default function AdminDashboard({
     }
     setPfSubmitting(true);
     try {
-      await addPortfolioItem({
-        title: pfTitle.trim(),
-        category: pfCategory,
-        image: pfImage.trim(),
-        caption: pfCaption.trim(),
-      });
-      setPfTitle('');
-      setPfCaption('');
-      setPfImage('');
-      setPfNotice('Foto portofolio berhasil ditambahkan ke halaman depan.');
+      if (editingPfId) {
+        await updatePortfolioItem(editingPfId, {
+          title: pfTitle.trim(),
+          category: pfCategory,
+          image: pfImage.trim(),
+          caption: pfCaption.trim(),
+        });
+        resetPortfolioForm();
+        setPfNotice('Perubahan foto portofolio berhasil disimpan.');
+      } else {
+        await addPortfolioItem({
+          title: pfTitle.trim(),
+          category: pfCategory,
+          image: pfImage.trim(),
+          caption: pfCaption.trim(),
+        });
+        resetPortfolioForm();
+        setPfNotice('Foto portofolio berhasil ditambahkan ke halaman depan.');
+      }
       setTimeout(() => setPfNotice(''), 2800);
     } catch (err) {
-      setPfError(err?.message || 'Gagal menambahkan foto portofolio.');
+      setPfError(
+        err?.message ||
+          (editingPfId
+            ? 'Gagal memperbarui foto portofolio.'
+            : 'Gagal menambahkan foto portofolio.')
+      );
     } finally {
       setPfSubmitting(false);
     }
@@ -412,6 +448,9 @@ export default function AdminDashboard({
     setPfError('');
     try {
       await deletePortfolioItem(id);
+      if (editingPfId === id) {
+        resetPortfolioForm();
+      }
     } catch (err) {
       setPfError(err?.message || 'Gagal menghapus foto portofolio.');
     }
@@ -1410,13 +1449,26 @@ export default function AdminDashboard({
                 onSubmit={handleAddPortfolio}
                 className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-5"
               >
-                <div className="space-y-1 border-b border-[#E4D7C8] pb-3.5">
-                  <h2 className="font-serif text-xl font-bold text-[#261A12]">
-                    Tambah Foto Portofolio Baru
-                  </h2>
-                  <p className="text-xs text-[#6E5A4C]">
-                    Admin maupun Fotografer dapat mengunggah hasil pemotretan terbaik untuk ditampilkan ke calon pelanggan.
-                  </p>
+                <div className="space-y-1 border-b border-[#E4D7C8] pb-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-serif text-xl font-bold text-[#261A12]">
+                      {editingPfId ? 'Edit Foto Portofolio' : 'Tambah Foto Portofolio Baru'}
+                    </h2>
+                    <p className="text-xs text-[#6E5A4C]">
+                      {editingPfId
+                        ? 'Perbarui foto, judul, kategori, atau keterangan pada portofolio terpilih.'
+                        : 'Admin maupun Fotografer dapat mengunggah hasil pemotretan terbaik untuk ditampilkan ke calon pelanggan.'}
+                    </p>
+                  </div>
+                  {editingPfId && (
+                    <button
+                      type="button"
+                      onClick={resetPortfolioForm}
+                      className="self-start px-3 py-1.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-semibold text-[#4A3222]"
+                    >
+                      Batal Edit
+                    </button>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -1520,15 +1572,32 @@ export default function AdminDashboard({
                       />
                     </div>
 
-                    <div className="pt-1">
+                    <div className="pt-1 flex flex-wrap items-center gap-2.5">
                       <button
                         type="submit"
                         disabled={pfSubmitting}
                         className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] disabled:opacity-60 text-[#FFFFFF] text-xs font-semibold transition-colors"
                       >
-                        <Plus className="w-4 h-4" />
-                        {pfSubmitting ? 'Menyimpan...' : 'Tambahkan ke Portofolio'}
+                        {editingPfId ? (
+                          <Check className="w-4 h-4" />
+                        ) : (
+                          <Plus className="w-4 h-4" />
+                        )}
+                        {pfSubmitting
+                          ? 'Menyimpan...'
+                          : editingPfId
+                            ? 'Simpan Perubahan'
+                            : 'Tambahkan ke Portofolio'}
                       </button>
+                      {editingPfId && (
+                        <button
+                          type="button"
+                          onClick={resetPortfolioForm}
+                          className="px-4 py-2.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-semibold text-[#261A12]"
+                        >
+                          Batal
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1577,7 +1646,15 @@ export default function AdminDashboard({
                             )}
                           </div>
                         </div>
-                        <div className="px-4 pb-4 pt-2 border-t border-[#E4D7C8] flex justify-end">
+                        <div className="px-4 pb-4 pt-2 border-t border-[#E4D7C8] flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditPortfolio(item)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D4BEAA] bg-[#FAF6F0] text-xs font-semibold text-[#4A3222] hover:bg-[#EFE6DA] transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleDeletePortfolio(item.id)}

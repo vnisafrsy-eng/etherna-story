@@ -634,6 +634,26 @@ export const StudioModel = {
     return next;
   },
 
+  async updatePortfolioItem(id, { title, category, image, caption }) {
+    const current = await this.getPortfolio();
+    let found = false;
+    const next = current.map((item) => {
+      if (item.id !== String(id)) return item;
+      found = true;
+      return {
+        ...item,
+        title: title !== undefined ? String(title).trim() : item.title,
+        category: category !== undefined ? String(category).trim() || 'Wisuda' : item.category,
+        image: image !== undefined ? String(image).trim() : item.image,
+        caption: caption !== undefined ? String(caption).trim() : item.caption,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+    if (!found) return null;
+    await this.savePortfolio(next);
+    return next;
+  },
+
   async deletePortfolioItem(id) {
     const current = await this.getPortfolio();
     const next = current.filter((item) => item.id !== String(id));
