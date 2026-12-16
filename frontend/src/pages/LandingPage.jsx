@@ -1,4 +1,4 @@
-import { Check, ArrowRight, Calendar, CreditCard, Camera, ChevronDown, X } from 'lucide-react';
+import { Check, ArrowRight, ChevronDown, X } from 'lucide-react';
 import { useState } from 'react';
 import { useBooking } from '../context/BookingContext';
 
@@ -115,50 +115,20 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
         </section>
       )}
 
-      {/* 1. HERO SECTION (2 Kolom Asimetris) */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center pt-4 sm:pt-8">
+      {/* 1. HERO SECTION EDITORIAL (2 Kolom Asimetris) */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center pt-6 sm:pt-10 border-t border-[#E4D7C8]">
         {/* Kolom Kiri */}
         <div className="lg:col-span-7 space-y-8">
           <div className="space-y-4">
-            <h1 className="font-serif text-3xl sm:text-4xl lg:text-[44px] font-bold text-[#261A12] leading-[1.18] tracking-tight">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9E692B]">
+              Etherna Story Studio • Wisuda &amp; Sidang Skripsi
+            </p>
+            <h1 className="font-serif text-3xl sm:text-5xl font-bold text-[#261A12] leading-[1.12] tracking-tight">
               Abadikan Momen Kelulusan Tanpa Antre Chat Admin
             </h1>
             <p className="text-base sm:text-lg text-[#6E5A4C] leading-relaxed max-w-xl">
-              Lihat jam kosong secara langsung, pilih durasi foto sesuai kebutuhan, dan kunci jadwalmu dalam hitungan menit dengan tarif jelas Rp 350.000 per jam.
+              Lihat jam kosong secara langsung, pilih paket sendiri atau grup sesuai kebutuhan, dan kunci jadwalmu dalam hitungan menit.
             </p>
-          </div>
-
-          {/* 3 Langkah Mudah */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
-            <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-4 space-y-2">
-              <div className="w-8 h-8 rounded-md bg-[#FAF6F0] border border-[#E4D7C8] flex items-center justify-center text-[#4A3222]">
-                <Calendar className="w-4 h-4" />
-              </div>
-              <p className="text-sm font-semibold text-[#261A12]">1. Pilih Jadwal</p>
-              <p className="text-xs text-[#6E5A4C] leading-relaxed">
-                Pilih tanggal dan kotak jam yang masih tersedia.
-              </p>
-            </div>
-
-            <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-4 space-y-2">
-              <div className="w-8 h-8 rounded-md bg-[#FAF6F0] border border-[#E4D7C8] flex items-center justify-center text-[#4A3222]">
-                <CreditCard className="w-4 h-4" />
-              </div>
-              <p className="text-sm font-semibold text-[#261A12]">2. Bayar QRIS/Transfer</p>
-              <p className="text-xs text-[#6E5A4C] leading-relaxed">
-                Pembayaran otomatis terverifikasi tanpa kirim bukti manual.
-              </p>
-            </div>
-
-            <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-4 space-y-2">
-              <div className="w-8 h-8 rounded-md bg-[#FAF6F0] border border-[#E4D7C8] flex items-center justify-center text-[#4A3222]">
-                <Camera className="w-4 h-4" />
-              </div>
-              <p className="text-sm font-semibold text-[#261A12]">3. Langsung Foto</p>
-              <p className="text-xs text-[#6E5A4C] leading-relaxed">
-                Datang sesuai jam pilihanmu, fotografer siap memotret.
-              </p>
-            </div>
           </div>
 
           {/* Primary CTA */}
@@ -166,24 +136,49 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
             <button
               type="button"
               onClick={onGoToBooking}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold transition-colors"
             >
               Lihat Jadwal Kosong
               <ArrowRight className="w-4 h-4" />
             </button>
             <a
               href="#paket-foto"
-              className="inline-flex items-center justify-center px-5 py-3.5 rounded-lg bg-[#FFFFFF] hover:bg-[#EFE6DA] text-[#261A12] border border-[#E4D7C8] text-sm font-medium transition-colors"
+              className="inline-flex items-center justify-center px-6 py-3.5 rounded-full bg-transparent hover:bg-[#EFE6DA] text-[#261A12] border border-[#D4BEAA] text-sm font-medium transition-colors"
             >
-              Bandingkan Paket Foto
+              Lihat Pilihan Paket
             </a>
+          </div>
+
+          {/* 3 Langkah Minimalis Editorial (Tanpa Kotak) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-7 border-t border-[#E4D7C8]">
+            <div className="space-y-1.5">
+              <span className="font-serif text-sm font-bold text-[#9E692B]">01</span>
+              <p className="text-sm font-semibold text-[#261A12]">Pilih Jadwal</p>
+              <p className="text-xs text-[#6E5A4C] leading-relaxed">
+                Pilih paket, tanggal, dan jam yang masih tersedia.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <span className="font-serif text-sm font-bold text-[#9E692B]">02</span>
+              <p className="text-sm font-semibold text-[#261A12]">Bayar Otomatis</p>
+              <p className="text-xs text-[#6E5A4C] leading-relaxed">
+                QRIS &amp; Virtual Account terverifikasi instan tanpa bukti manual.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <span className="font-serif text-sm font-bold text-[#9E692B]">03</span>
+              <p className="text-sm font-semibold text-[#261A12]">Langsung Foto</p>
+              <p className="text-xs text-[#6E5A4C] leading-relaxed">
+                Datang sesuai jam pilihanmu, fotografer siap memotret.
+              </p>
+            </div>
           </div>
         </div>
 
-        {/* Kolom Kanan: Bingkai Foto Wisuda Editorial */}
+        {/* Kolom Kanan: Potret Editorial Berbingkai Lengkungan */}
         <div className="lg:col-span-5">
-          <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-3 space-y-3">
-            <div className="overflow-hidden rounded-lg bg-[#EFE6DA]">
+          <div className="relative max-w-md mx-auto lg:ml-auto">
+            <div className="overflow-hidden rounded-t-[180px] rounded-b-xl bg-[#EFE6DA] border border-[#E4D7C8]">
               <img
                 src={sitePhotos?.heroImage || '/images/hero-graduation.jpg'}
                 alt="Potret wisudawan bergaya editorial di Etherna Story"
@@ -192,14 +187,14 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
                     e.currentTarget.src = '/images/hero-graduation.jpg';
                   }
                 }}
-                className="w-full aspect-[3/4] object-cover"
+                className="w-full aspect-[4/5] object-cover"
               />
             </div>
-            <div className="flex items-center justify-between px-1 pb-1 text-xs text-[#6E5A4C]">
+            <div className="flex items-center justify-between pt-3 px-1 text-xs text-[#6E5A4C]">
               <span>
                 {sitePhotos?.heroCaption || 'Etherna Story Studio • Senopati & Area Kampus'}
               </span>
-              <span className="font-semibold text-[#7C501B]">Rp 350.000/jam</span>
+              <span className="font-semibold text-[#7C501B]">Mulai Rp 120rb/org</span>
             </div>
           </div>
         </div>
