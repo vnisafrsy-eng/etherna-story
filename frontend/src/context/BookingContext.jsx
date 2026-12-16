@@ -77,7 +77,17 @@ const DEFAULT_PACKAGES = [
 
 const DEFAULT_SITE_PHOTOS = {
   heroImage: '/images/hero-graduation.jpg',
-  heroCaption: 'Etherna Story Studio • Senopati & Area Kampus',
+  heroCaption: 'Etherna Story • Wisuda & Sidang Skripsi',
+  brandTitle: 'Etherna Story',
+  brandDescription:
+    'Jasa fotografi khusus momen wisuda dan sidang skripsi. Jadwal jelas, harga transparan, dan hasil foto langsung dikirim rapi.',
+  address: 'Area Kampus & Sekitarnya',
+  scheduleTitle: 'Jam Operasional',
+  scheduleHours: 'Setiap Hari • 08.00 – 24.00 WIB',
+  scheduleNote:
+    'Tersedia 16 pilihan jam foto per hari. Kamu bisa pesan 1 jam atau gabungkan beberapa jam sekaligus.',
+  whatsappUrl: 'https://wa.me',
+  footerNote: 'Paket Sendiri & Grup • Tanpa biaya tambahan tersembunyi',
 };
 
 const DEFAULT_PORTFOLIO = [

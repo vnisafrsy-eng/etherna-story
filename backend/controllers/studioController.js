@@ -112,6 +112,40 @@ export const StudioController = {
         patch.heroCaption = String(req.body.heroCaption || '').trim();
       }
 
+      const textFields = [
+        'brandTitle',
+        'brandDescription',
+        'address',
+        'scheduleTitle',
+        'scheduleHours',
+        'scheduleNote',
+        'footerNote',
+      ];
+      for (const field of textFields) {
+        if (req.body?.[field] !== undefined) {
+          patch[field] = String(req.body[field] || '').trim();
+        }
+      }
+
+      if (req.body?.whatsappUrl !== undefined) {
+        const rawWa = String(req.body.whatsappUrl || '').trim();
+        if (!rawWa) {
+          patch.whatsappUrl = '';
+        } else {
+          const safeWa = sanitizeUrl(rawWa, {
+            allowRelative: false,
+            allowDataImage: false,
+          });
+          if (!safeWa) {
+            return res.status(400).json({
+              success: false,
+              message: 'Link WhatsApp harus diawali http:// atau https://.',
+            });
+          }
+          patch.whatsappUrl = safeWa;
+        }
+      }
+
       const sitePhotos = await StudioModel.updateSitePhotos(patch);
       return res.status(200).json({ success: true, sitePhotos });
     } catch (error) {

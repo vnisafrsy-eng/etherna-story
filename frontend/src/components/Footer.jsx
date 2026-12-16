@@ -1,36 +1,61 @@
 import { MapPin, Clock, MessageCircle } from 'lucide-react';
+import { useBooking } from '../context/BookingContext';
+import { sanitizeExternalHref } from '../utils/imageUtils';
 
 export default function Footer({ onNavigate = () => {} }) {
+  const { sitePhotos } = useBooking();
+  const brandTitle = sitePhotos?.brandTitle || 'Etherna Story';
+  const brandDescription =
+    sitePhotos?.brandDescription ||
+    'Jasa fotografi khusus momen wisuda dan sidang skripsi. Jadwal jelas, harga transparan, dan hasil foto langsung dikirim rapi.';
+  const address = sitePhotos?.address || 'Area Kampus & Sekitarnya';
+  const scheduleTitle = sitePhotos?.scheduleTitle || 'Jam Operasional';
+  const scheduleHours =
+    sitePhotos?.scheduleHours || 'Setiap Hari • 08.00 – 24.00 WIB';
+  const scheduleNote =
+    sitePhotos?.scheduleNote ||
+    'Tersedia 16 pilihan jam foto per hari. Kamu bisa pesan 1 jam atau gabungkan beberapa jam sekaligus.';
+  const safeWhatsappUrl = sanitizeExternalHref(
+    sitePhotos?.whatsappUrl || 'https://wa.me'
+  );
+  const footerNote =
+    sitePhotos?.footerNote ||
+    'Paket Sendiri & Grup • Tanpa biaya tambahan tersembunyi';
+
   return (
     <footer className="bg-[#FFFFFF] border-t border-[#E4D7C8] text-[#6E5A4C] pt-12 pb-8 mt-16 text-sm no-print">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {/* Studio Info */}
+          {/* Info Brand */}
           <div className="space-y-3">
             <h3 className="font-serif font-bold text-xl text-[#261A12]">
-              Etherna Story
+              {brandTitle}
             </h3>
             <p className="text-sm text-[#6E5A4C] leading-relaxed">
-              Studio foto khusus momen wisuda dan sidang skripsi. Jadwal jelas, harga transparan, dan hasil foto langsung dikirim rapi.
+              {brandDescription}
             </p>
-            <div className="flex items-start gap-2 text-xs text-[#6E5A4C] pt-1">
-              <MapPin className="w-4 h-4 text-[#4A3222] shrink-0 mt-0.5" />
-              <span>Jl. Senopati No. 42, Kebayoran Baru, Jakarta Selatan</span>
-            </div>
+            {address && (
+              <div className="flex items-start gap-2 text-xs text-[#6E5A4C] pt-1">
+                <MapPin className="w-4 h-4 text-[#4A3222] shrink-0 mt-0.5" />
+                <span>{address}</span>
+              </div>
+            )}
           </div>
 
-          {/* Jam Buka */}
+          {/* Jam Operasional */}
           <div className="space-y-3">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-[#261A12]">
-              Jam Buka Studio
+              {scheduleTitle}
             </h4>
             <div className="flex items-center gap-2 text-sm text-[#261A12] font-semibold">
               <Clock className="w-4 h-4 text-[#4A3222]" />
-              <span>Setiap Hari • 08.00 – 24.00 WIB</span>
+              <span>{scheduleHours}</span>
             </div>
-            <p className="text-xs text-[#6E5A4C] leading-relaxed">
-              Tersedia 16 pilihan jam foto per hari. Kamu bisa pesan 1 jam atau gabungkan beberapa jam sekaligus.
-            </p>
+            {scheduleNote && (
+              <p className="text-xs text-[#6E5A4C] leading-relaxed">
+                {scheduleNote}
+              </p>
+            )}
           </div>
 
           {/* Bantuan Cepat */}
@@ -60,22 +85,24 @@ export default function Footer({ onNavigate = () => {} }) {
               >
                 Masuk Workspace Admin &amp; Fotografer
               </button>
-              <a
-                href="https://wa.me"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 mt-1 px-3.5 py-2 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-[#261A12] font-medium transition-colors"
-              >
-                <MessageCircle className="w-3.5 h-3.5 text-[#4A3222]" />
-                Tanya via WhatsApp
-              </a>
+              {safeWhatsappUrl && (
+                <a
+                  href={safeWhatsappUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 mt-1 px-3.5 py-2 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-[#261A12] font-medium transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 text-[#4A3222]" />
+                  Tanya via WhatsApp
+                </a>
+              )}
             </div>
           </div>
         </div>
 
         <div className="pt-6 border-t border-[#E4D7C8] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#6E5A4C]">
-          <p>&copy; {new Date().getFullYear()} Etherna Story Studio. Semua hak dilindungi.</p>
-          <p>Tarif flat Rp 350.000 / jam • Tanpa biaya tambahan tersembunyi</p>
+          <p>&copy; {new Date().getFullYear()} {brandTitle}. Semua hak dilindungi.</p>
+          {footerNote && <p>{footerNote}</p>}
         </div>
       </div>
     </footer>

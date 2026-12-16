@@ -110,7 +110,17 @@ export const DEFAULT_PACKAGES = [
 
 export const DEFAULT_SITE_PHOTOS = {
   heroImage: '/images/hero-graduation.jpg',
-  heroCaption: 'Etherna Story Studio • Senopati & Area Kampus',
+  heroCaption: 'Etherna Story • Wisuda & Sidang Skripsi',
+  brandTitle: 'Etherna Story',
+  brandDescription:
+    'Jasa fotografi khusus momen wisuda dan sidang skripsi. Jadwal jelas, harga transparan, dan hasil foto langsung dikirim rapi.',
+  address: 'Area Kampus & Sekitarnya',
+  scheduleTitle: 'Jam Operasional',
+  scheduleHours: 'Setiap Hari • 08.00 – 24.00 WIB',
+  scheduleNote:
+    'Tersedia 16 pilihan jam foto per hari. Kamu bisa pesan 1 jam atau gabungkan beberapa jam sekaligus.',
+  whatsappUrl: 'https://wa.me',
+  footerNote: 'Paket Sendiri & Grup • Tanpa biaya tambahan tersembunyi',
 };
 
 function dbRoleToUi(dbRole) {
@@ -568,6 +578,8 @@ export const StudioModel = {
       const raw = await fs.readFile(SITE_PHOTOS_FILE, 'utf8');
       const parsed = JSON.parse(raw);
       return {
+        ...DEFAULT_SITE_PHOTOS,
+        ...parsed,
         heroImage: parsed.heroImage || DEFAULT_SITE_PHOTOS.heroImage,
         heroCaption: parsed.heroCaption || DEFAULT_SITE_PHOTOS.heroCaption,
       };
@@ -576,11 +588,11 @@ export const StudioModel = {
     }
   },
 
-  async updateSitePhotos({ heroImage, heroCaption }) {
+  async updateSitePhotos(patch = {}) {
     const current = await this.getSitePhotos();
     const next = {
-      heroImage: heroImage ?? current.heroImage,
-      heroCaption: heroCaption ?? current.heroCaption,
+      ...current,
+      ...patch,
     };
     await fs.mkdir(path.dirname(SITE_PHOTOS_FILE), { recursive: true });
     await fs.writeFile(SITE_PHOTOS_FILE, JSON.stringify(next, null, 2), 'utf8');

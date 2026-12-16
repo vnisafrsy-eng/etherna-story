@@ -42,29 +42,41 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
     <div className="space-y-16 sm:space-y-20 pb-10">
       {/* 0. GALERI PORTOFOLIO EDITORIAL DI BAGIAN ATAS */}
       {(portfolio || []).length > 0 && (
-        <section id="portofolio" className="pt-2 sm:pt-4 space-y-5">
-          {/* Baris Kategori Minimalis Terpusat */}
-          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs sm:text-sm">
-            {['Semua', 'Wisuda', 'Sidang Skripsi', 'Studio'].map((cat) => {
-              const isActive = portfolioCategory === cat;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => {
-                    setPortfolioCategory(cat);
-                    setShowAllPortfolio(false);
-                  }}
-                  className={`pb-1 transition-colors ${
-                    isActive
-                      ? 'text-[#261A12] font-semibold border-b border-[#4A3222]'
-                      : 'text-[#6E5A4C] hover:text-[#261A12]'
-                  }`}
-                >
-                  {cat}
-                </button>
-              );
-            })}
+        <section id="portofolio" className="pt-2 space-y-4">
+          {/* Header Galeri + Pill Filter Kategori (tidak bertabrakan dengan Navbar) */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#9E692B]">
+                Portofolio Pilihan
+              </span>
+              <span className="h-px w-8 bg-[#D4BEAA] hidden sm:inline-block" />
+              <span className="text-xs text-[#6E5A4C] hidden sm:inline">
+                Hasil pemotretan Etherna Story
+              </span>
+            </div>
+
+            <div className="inline-flex flex-wrap items-center gap-1 bg-[#EFE6DA]/70 border border-[#E4D7C8] rounded-full p-1 self-start sm:self-auto">
+              {['Semua', 'Wisuda', 'Sidang Skripsi'].map((cat) => {
+                const isActive = portfolioCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setPortfolioCategory(cat);
+                      setShowAllPortfolio(false);
+                    }}
+                    className={`px-3.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                      isActive
+                        ? 'bg-[#4A3222] text-[#FFFFFF]'
+                        : 'text-[#6E5A4C] hover:text-[#261A12]'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Grid Mosaik Tanpa Jarak (3 Kolom x 2 Baris di Desktop) */}
@@ -121,7 +133,7 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
         <div className="lg:col-span-7 space-y-8">
           <div className="space-y-4">
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9E692B]">
-              Etherna Story Studio • Wisuda &amp; Sidang Skripsi
+              Etherna Story • Wisuda &amp; Sidang Skripsi
             </p>
             <h1 className="font-serif text-3xl sm:text-5xl font-bold text-[#261A12] leading-[1.12] tracking-tight">
               Abadikan Momen Kelulusan Tanpa Antre Chat Admin

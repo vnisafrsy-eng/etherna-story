@@ -78,10 +78,11 @@ export default function AdminDashboard({
   const [reportDateFilter, setReportDateFilter] = useState(today);
   const [showExportMenu, setShowExportMenu] = useState(false);
 
-  // Tampilan 4: Paket & Foto
+  // Tampilan 4: Paket & Foto + Pengaturan Footer
   const [priceDrafts, setPriceDrafts] = useState({});
   const [heroImageDraft, setHeroImageDraft] = useState(null);
   const [heroCaptionDraft, setHeroCaptionDraft] = useState(null);
+  const [footerDraft, setFooterDraft] = useState({});
   const [packageImageDrafts, setPackageImageDrafts] = useState({});
   const [photoSavedKey, setPhotoSavedKey] = useState('');
   const [photoError, setPhotoError] = useState('');
@@ -359,11 +360,55 @@ export default function AdminDashboard({
       await resetSitePhotos();
       setHeroImageDraft(null);
       setHeroCaptionDraft(null);
+      setFooterDraft({});
       setPackageImageDrafts({});
       setPhotoSavedKey('reset');
       setTimeout(() => setPhotoSavedKey(''), 2200);
     } catch (err) {
       setPhotoError(err?.message || 'Gagal mengembalikan foto awal.');
+    }
+  };
+
+  const handleSaveFooterInfo = async () => {
+    setPhotoError('');
+    try {
+      const payload = {
+        brandTitle: (footerDraft.brandTitle ?? sitePhotos?.brandTitle ?? '').trim(),
+        brandDescription: (
+          footerDraft.brandDescription ??
+          sitePhotos?.brandDescription ??
+          ''
+        ).trim(),
+        address: (footerDraft.address ?? sitePhotos?.address ?? '').trim(),
+        scheduleTitle: (
+          footerDraft.scheduleTitle ??
+          sitePhotos?.scheduleTitle ??
+          ''
+        ).trim(),
+        scheduleHours: (
+          footerDraft.scheduleHours ??
+          sitePhotos?.scheduleHours ??
+          ''
+        ).trim(),
+        scheduleNote: (
+          footerDraft.scheduleNote ??
+          sitePhotos?.scheduleNote ??
+          ''
+        ).trim(),
+        whatsappUrl: (
+          footerDraft.whatsappUrl ??
+          sitePhotos?.whatsappUrl ??
+          ''
+        ).trim(),
+        footerNote: (footerDraft.footerNote ?? sitePhotos?.footerNote ?? '').trim(),
+      };
+      await updateSitePhotos(payload);
+      setPhotoSavedKey('footer');
+      setTimeout(() => setPhotoSavedKey(''), 2200);
+    } catch (err) {
+      setPhotoError(
+        err?.message || 'Gagal menyimpan informasi footer. Periksa link WhatsApp.'
+      );
     }
   };
 
@@ -1410,6 +1455,153 @@ export default function AdminDashboard({
                     </div>
                   </div>
                 </div>
+
+                {/* Pengaturan Informasi Footer & Kontak (Khusus Admin) */}
+                <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-5">
+                  <div className="space-y-1 border-b border-[#E4D7C8] pb-3.5">
+                    <h2 className="font-serif text-xl font-bold text-[#261A12]">
+                      Informasi Footer &amp; Kontak Website
+                    </h2>
+                    <p className="text-xs text-[#6E5A4C]">
+                      Ubah nama brand, deskripsi singkat, area layanan, jam operasional, dan link WhatsApp yang tampil di bagian bawah website.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label htmlFor="ft-brand-title" className="block text-xs font-semibold text-[#261A12]">
+                        Nama Brand / Judul
+                      </label>
+                      <input
+                        id="ft-brand-title"
+                        type="text"
+                        value={footerDraft.brandTitle ?? sitePhotos?.brandTitle ?? ''}
+                        onChange={(e) =>
+                          setFooterDraft((p) => ({ ...p, brandTitle: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2 text-sm text-[#261A12]"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="ft-address" className="block text-xs font-semibold text-[#261A12]">
+                        Area Layanan / Alamat
+                      </label>
+                      <input
+                        id="ft-address"
+                        type="text"
+                        value={footerDraft.address ?? sitePhotos?.address ?? ''}
+                        onChange={(e) =>
+                          setFooterDraft((p) => ({ ...p, address: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2 text-sm text-[#261A12]"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-1.5">
+                      <label htmlFor="ft-brand-desc" className="block text-xs font-semibold text-[#261A12]">
+                        Deskripsi Singkat
+                      </label>
+                      <textarea
+                        id="ft-brand-desc"
+                        rows={2}
+                        value={footerDraft.brandDescription ?? sitePhotos?.brandDescription ?? ''}
+                        onChange={(e) =>
+                          setFooterDraft((p) => ({ ...p, brandDescription: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2 text-sm text-[#261A12]"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="ft-sched-title" className="block text-xs font-semibold text-[#261A12]">
+                        Judul Jam Operasional
+                      </label>
+                      <input
+                        id="ft-sched-title"
+                        type="text"
+                        value={footerDraft.scheduleTitle ?? sitePhotos?.scheduleTitle ?? ''}
+                        onChange={(e) =>
+                          setFooterDraft((p) => ({ ...p, scheduleTitle: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2 text-sm text-[#261A12]"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="ft-sched-hours" className="block text-xs font-semibold text-[#261A12]">
+                        Jam Operasional
+                      </label>
+                      <input
+                        id="ft-sched-hours"
+                        type="text"
+                        value={footerDraft.scheduleHours ?? sitePhotos?.scheduleHours ?? ''}
+                        onChange={(e) =>
+                          setFooterDraft((p) => ({ ...p, scheduleHours: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2 text-sm text-[#261A12]"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-1.5">
+                      <label htmlFor="ft-sched-note" className="block text-xs font-semibold text-[#261A12]">
+                        Keterangan Jam Operasional
+                      </label>
+                      <input
+                        id="ft-sched-note"
+                        type="text"
+                        value={footerDraft.scheduleNote ?? sitePhotos?.scheduleNote ?? ''}
+                        onChange={(e) =>
+                          setFooterDraft((p) => ({ ...p, scheduleNote: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2 text-sm text-[#261A12]"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="ft-wa" className="block text-xs font-semibold text-[#261A12]">
+                        Link WhatsApp (contoh: https://wa.me/62812...)
+                      </label>
+                      <input
+                        id="ft-wa"
+                        type="text"
+                        value={footerDraft.whatsappUrl ?? sitePhotos?.whatsappUrl ?? ''}
+                        onChange={(e) =>
+                          setFooterDraft((p) => ({ ...p, whatsappUrl: e.target.value }))
+                        }
+                        placeholder="https://wa.me/6281234567890"
+                        className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2 text-sm text-[#261A12]"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="ft-note" className="block text-xs font-semibold text-[#261A12]">
+                        Teks Catatan Bawah Kanan Footer
+                      </label>
+                      <input
+                        id="ft-note"
+                        type="text"
+                        value={footerDraft.footerNote ?? sitePhotos?.footerNote ?? ''}
+                        onChange={(e) =>
+                          setFooterDraft((p) => ({ ...p, footerNote: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2 text-sm text-[#261A12]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={handleSaveFooterInfo}
+                      className="px-5 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-xs font-semibold transition-colors"
+                    >
+                      {photoSavedKey === 'footer'
+                        ? 'Informasi Footer Tersimpan ✓'
+                        : 'Simpan Informasi Footer'}
+                    </button>
+                  </div>
+                </div>
               </section>
             </div>
           )}
@@ -1533,7 +1725,6 @@ export default function AdminDashboard({
                         >
                           <option value="Wisuda">Wisuda</option>
                           <option value="Sidang Skripsi">Sidang Skripsi</option>
-                          <option value="Studio">Studio</option>
                         </select>
                       </div>
                     </div>
