@@ -754,8 +754,8 @@ export default function AdminDashboard({
 
   return (
     <div className="min-h-screen bg-[#FAF6F0] flex flex-col lg:flex-row font-sans text-[#261A12]">
-      {/* SIDEBAR KIRI 240px (#261A12) */}
-      <aside className="bg-[#4A3222] text-[#FFFFFF] w-full lg:w-[240px] shrink-0 flex flex-col justify-between no-print">
+      {/* SIDEBAR KIRI 240px (fixed di desktop agar selalu diam saat konten kanan di-scroll) */}
+      <aside className="bg-[#4A3222] text-[#FFFFFF] w-full lg:w-[240px] lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:overflow-y-auto shrink-0 flex flex-col justify-between no-print">
         <div>
           {/* Nama Studio + Lencana Panel Studio */}
           <div className="px-6 py-6 border-b border-white/15 space-y-2">
@@ -838,7 +838,7 @@ export default function AdminDashboard({
       </aside>
 
       {/* KANAN: TOP HEADER + KONTEN UTAMA */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-[240px]">
         {/* Top Header */}
         <header className="bg-[#FFFFFF] border-b border-[#E4D7C8] px-4 sm:px-6 lg:px-10 min-h-16 py-2.5 flex flex-wrap items-center justify-between gap-3 no-print">
           <div className="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm min-w-0">

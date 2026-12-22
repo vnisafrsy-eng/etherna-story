@@ -65,7 +65,7 @@
     background-color: #FAF6F0;
     color: #261A12;
     scroll-behavior: smooth;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   ::selection {
