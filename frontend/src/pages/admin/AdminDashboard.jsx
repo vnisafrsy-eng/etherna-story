@@ -47,6 +47,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export default function AdminDashboard({
   onBackToCustomer,
@@ -106,6 +112,7 @@ export default function AdminDashboard({
   const [packageImageDrafts, setPackageImageDrafts] = useState({});
   const [photoSavedKey, setPhotoSavedKey] = useState('');
   const [photoError, setPhotoError] = useState('');
+  const [galleryTarget, setGalleryTarget] = useState(null); // null | { type: 'package', id } | { type: 'hero' } | { type: 'portfolio' }
 
   // Tampilan 4B: Portofolio Foto (Admin & Fotografer)
   const [editingPfId, setEditingPfId] = useState(null);
@@ -606,6 +613,45 @@ export default function AdminDashboard({
         err?.message || 'Gagal menyimpan informasi footer. Periksa link WhatsApp.'
       );
     }
+  };
+
+  const galleryCandidates = useMemo(() => {
+    const items = [];
+    const seen = new Set();
+    const pushUnique = (image, title, category) => {
+      const clean = String(image || '').trim();
+      if (!clean || seen.has(clean)) return;
+      seen.add(clean);
+      items.push({ image: clean, title, category });
+    };
+    for (const p of portfolio || []) {
+      pushUnique(p.image, p.title || 'Foto Portofolio', p.category || 'Portofolio');
+    }
+    if (sitePhotos?.heroImage) {
+      pushUnique(sitePhotos.heroImage, 'Foto Utama Beranda', 'Beranda');
+    }
+    for (const pkg of packages || []) {
+      pushUnique(pkg.image, pkg.name || 'Foto Paket', 'Paket');
+    }
+    pushUnique('/images/hero-graduation.jpg', 'Contoh Wisuda Utama', 'Bawaan');
+    pushUnique('/images/paket-wisuda.jpg', 'Contoh Paket Wisuda', 'Bawaan');
+    pushUnique('/images/paket-sidang.jpg', 'Contoh Paket Sidang', 'Bawaan');
+    return items;
+  }, [portfolio, sitePhotos, packages]);
+
+  const handlePickFromGallery = (item) => {
+    if (!galleryTarget) return;
+    if (galleryTarget.type === 'package') {
+      setPackageImageDrafts((prev) => ({ ...prev, [galleryTarget.id]: item.image }));
+    } else if (galleryTarget.type === 'hero') {
+      setHeroImageDraft(item.image);
+    } else if (galleryTarget.type === 'portfolio') {
+      setPfImage(item.image);
+      if (!pfTitle.trim() && item.title) {
+        setPfTitle(item.title);
+      }
+    }
+    setGalleryTarget(null);
   };
 
   const handlePortfolioFileSelect = async (event) => {
@@ -1898,16 +1944,26 @@ export default function AdminDashboard({
                               <span className="text-xs font-semibold text-[#261A12]">
                                 Foto Kartu Paket
                               </span>
-                              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-semibold text-[#261A12] cursor-pointer">
-                                <Upload className="w-3.5 h-3.5 text-[#261A12]" />
-                                <span>Pilih File Foto</span>
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  onChange={(e) => handlePackageFileSelect(pkg.id, e)}
-                                  className="sr-only"
-                                />
-                              </label>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setGalleryTarget({ type: 'package', id: pkg.id })}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D4BEAA] bg-[#EFE6DA] hover:bg-[#E4D7C8] text-xs font-semibold text-[#261A12]"
+                                >
+                                  <Images className="w-3.5 h-3.5 text-[#261A12]" />
+                                  <span>Pilih dari Galeri</span>
+                                </button>
+                                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-semibold text-[#261A12] cursor-pointer">
+                                  <Upload className="w-3.5 h-3.5 text-[#261A12]" />
+                                  <span>Pilih File Foto</span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={(e) => handlePackageFileSelect(pkg.id, e)}
+                                    className="sr-only"
+                                  />
+                                </label>
+                              </div>
                             </div>
                             <input
                               id={`pkg-img-${pkg.id}`}
@@ -2009,18 +2065,28 @@ export default function AdminDashboard({
                     <div className="md:col-span-9 space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-[#261A12]">
-                          Unggah Foto dari Perangkat atau Tempel Link URL
+                          Unggah Foto dari Perangkat, Galeri Website, atau Tempel Link URL
                         </span>
-                        <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-semibold text-[#261A12] cursor-pointer">
-                          <Upload className="w-3.5 h-3.5 text-[#261A12]" />
-                          <span>Pilih File Foto (JPG / PNG)</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={handleHeroFileSelect}
-                            className="sr-only"
-                          />
-                        </label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setGalleryTarget({ type: 'hero' })}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#D4BEAA] bg-[#EFE6DA] hover:bg-[#E4D7C8] text-xs font-semibold text-[#261A12]"
+                          >
+                            <Images className="w-3.5 h-3.5 text-[#261A12]" />
+                            <span>Pilih dari Galeri</span>
+                          </button>
+                          <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-semibold text-[#261A12] cursor-pointer">
+                            <Upload className="w-3.5 h-3.5 text-[#261A12]" />
+                            <span>Pilih File Foto (JPG / PNG)</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={handleHeroFileSelect}
+                              className="sr-only"
+                            />
+                          </label>
+                        </div>
                       </div>
 
                       <div className="space-y-1.5">
@@ -2332,16 +2398,26 @@ export default function AdminDashboard({
                         </div>
                       )}
                     </div>
-                    <label className="w-full cursor-pointer inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#EFE6DA] hover:bg-[#EFE6DA] border border-[#D4BEAA] text-xs font-semibold text-[#261A12] transition-colors">
-                      <Upload className="w-3.5 h-3.5" />
-                      Upload Foto dari Perangkat
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handlePortfolioFileSelect}
-                        className="sr-only"
-                      />
-                    </label>
+                    <div className="space-y-2">
+                      <label className="w-full cursor-pointer inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#EFE6DA] hover:bg-[#E4D7C8] border border-[#D4BEAA] text-xs font-semibold text-[#261A12] transition-colors">
+                        <Upload className="w-3.5 h-3.5" />
+                        Upload dari Galeri HP / Perangkat
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handlePortfolioFileSelect}
+                          className="sr-only"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setGalleryTarget({ type: 'portfolio' })}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#FFFFFF] hover:bg-[#FAF6F0] border border-[#E4D7C8] text-xs font-semibold text-[#261A12] transition-colors"
+                      >
+                        <Images className="w-3.5 h-3.5" />
+                        Pilih dari Galeri Foto yang Sudah Ada
+                      </button>
+                    </div>
                   </div>
 
                   <div className="lg:col-span-8 space-y-4">
@@ -2721,6 +2797,49 @@ export default function AdminDashboard({
           )}
         </main>
       </div>
+
+      {/* MODAL PILIH FOTO DARI GALERI YANG SUDAH ADA */}
+      <Dialog
+        open={Boolean(galleryTarget)}
+        onOpenChange={(open) => !open && setGalleryTarget(null)}
+      >
+        <DialogContent className="bg-[#FFFFFF] border-[#E4D7C8] max-w-3xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-xl font-bold text-[#261A12]">
+              Pilih dari Galeri Foto yang Sudah Ada
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-[#6E5A4C]">
+            Klik salah satu foto di bawah ini untuk langsung menggunakannya tanpa perlu mengunggah ulang.
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 pt-2">
+            {galleryCandidates.map((item) => (
+              <button
+                key={item.image}
+                type="button"
+                onClick={() => handlePickFromGallery(item)}
+                className="group text-left rounded-lg border border-[#E4D7C8] hover:border-[#4A3222] bg-[#FAF6F0] overflow-hidden transition-colors flex flex-col"
+              >
+                <div className="aspect-[4/3] w-full bg-[#EFE6DA] overflow-hidden">
+                  <img
+                    src={item.image}
+                    alt={item.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
+                <div className="p-2.5 space-y-0.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9E692B]">
+                    {item.category}
+                  </span>
+                  <p className="text-xs font-semibold text-[#261A12] line-clamp-1">
+                    {item.title}
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
