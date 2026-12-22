@@ -12,6 +12,10 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
 
 function getInitials(name) {
   if (!name) return 'ES';
@@ -164,21 +168,25 @@ export default function Profile({ onBack = () => {}, onOpenAuth = () => {} }) {
               {user.name}
             </h2>
             <p className="text-sm text-[#6E5A4C] flex items-center gap-1.5 truncate">
-              <Mail className="w-4 h-4 text-[#7C501B] shrink-0" />
+              <Mail className="w-4 h-4 text-[#261A12] shrink-0" />
               <span>{user.email}</span>
             </p>
           </div>
         </div>
 
-        <span className="self-start sm:self-center text-xs font-semibold px-3 py-1 rounded-md bg-[#F5ECE1] border border-[#D4BEAA] text-[#4A3222]">
+        <Badge
+          variant="outline"
+          className="self-start sm:self-center text-xs font-semibold px-3 py-1 rounded-md bg-[#EFE6DA] border-[#D4BEAA] text-[#261A12]"
+        >
           Peran: {user.role || 'Pelanggan'}
-        </span>
+        </Badge>
       </div>
 
       {/* 2 Kolom Form: Informasi Profil & Ganti Kata Sandi */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* FORM 1: EDIT PROFIL */}
-        <section className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-5">
+        <Card className="bg-[#FFFFFF] border-[#E4D7C8] rounded-xl shadow-none py-0">
+          <CardContent className="p-6 space-y-5">
           <div className="space-y-1 border-b border-[#E4D7C8] pb-3.5">
             <h3 className="font-serif text-xl font-bold text-[#261A12]">
               Informasi Profil
@@ -199,7 +207,7 @@ export default function Profile({ onBack = () => {}, onOpenAuth = () => {} }) {
           )}
 
           {profileSuccess && (
-            <div className="flex items-start gap-2 rounded-lg border border-[#D4BEAA] bg-[#F5ECE1] p-3 text-xs text-[#4A3222] font-medium">
+            <div className="flex items-start gap-2 rounded-lg border border-[#D4BEAA] bg-[#EFE6DA] p-3 text-xs text-[#261A12] font-medium">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{profileSuccess}</span>
             </div>
@@ -291,18 +299,20 @@ export default function Profile({ onBack = () => {}, onOpenAuth = () => {} }) {
               </div>
             </div>
 
-            <button
+            <Button
               type="submit"
               disabled={profileSaving}
-              className="w-full py-3 px-4 rounded-lg bg-[#4A3222] hover:bg-[#362317] disabled:opacity-60 text-[#FFFFFF] text-sm font-semibold transition-colors"
+              className="w-full h-11 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold"
             >
               {profileSaving ? 'Menyimpan...' : 'Simpan Perubahan Profil'}
-            </button>
+            </Button>
           </form>
-        </section>
+          </CardContent>
+        </Card>
 
         {/* FORM 2: GANTI KATA SANDI */}
-        <section className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-5">
+        <Card className="bg-[#FFFFFF] border-[#E4D7C8] rounded-xl shadow-none py-0">
+          <CardContent className="p-6 space-y-5">
           <div className="space-y-1 border-b border-[#E4D7C8] pb-3.5">
             <h3 className="font-serif text-xl font-bold text-[#261A12]">
               Ganti Kata Sandi
@@ -323,7 +333,7 @@ export default function Profile({ onBack = () => {}, onOpenAuth = () => {} }) {
           )}
 
           {pwSuccess && (
-            <div className="flex items-start gap-2 rounded-lg border border-[#D4BEAA] bg-[#F5ECE1] p-3 text-xs text-[#4A3222] font-medium">
+            <div className="flex items-start gap-2 rounded-lg border border-[#D4BEAA] bg-[#EFE6DA] p-3 text-xs text-[#261A12] font-medium">
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{pwSuccess}</span>
             </div>
@@ -331,12 +341,12 @@ export default function Profile({ onBack = () => {}, onOpenAuth = () => {} }) {
 
           <form onSubmit={handleChangePassword} className="space-y-4">
             <div className="space-y-1.5">
-              <label
+              <Label
                 htmlFor="current-password"
-                className="block text-xs font-semibold text-[#261A12]"
+                className="text-xs font-semibold text-[#261A12]"
               >
                 Kata Sandi Saat Ini
-              </label>
+              </Label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-[#6E5A4C] absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -453,15 +463,16 @@ export default function Profile({ onBack = () => {}, onOpenAuth = () => {} }) {
               </div>
             </div>
 
-            <button
+            <Button
               type="submit"
               disabled={pwSaving}
-              className="w-full py-3 px-4 rounded-lg bg-[#4A3222] hover:bg-[#362317] disabled:opacity-60 text-[#FFFFFF] text-sm font-semibold transition-colors"
+              className="w-full h-11 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold"
             >
               {pwSaving ? 'Menyimpan...' : 'Simpan Kata Sandi Baru'}
-            </button>
+            </Button>
           </form>
-        </section>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

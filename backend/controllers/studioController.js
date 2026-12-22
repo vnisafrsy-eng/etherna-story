@@ -26,15 +26,25 @@ export const StudioController = {
   async getBootstrap(req, res, next) {
     try {
       const staff = Boolean(req.user && isStudioStaffRole(req.user.role));
-      const [packages, sitePhotos, portfolio, blockedSlotsByDate, occupiedSlotsByDate, orders] =
-        await Promise.all([
-          StudioModel.getPackages(),
-          StudioModel.getSitePhotos(),
-          StudioModel.getPortfolio(),
-          StudioModel.getBlockedSlotsByDate(),
-          StudioModel.getOccupiedSlotsByDate(staff),
-          StudioModel.listOrdersForUser(req.user),
-        ]);
+      const [
+        packages,
+        sitePhotos,
+        portfolio,
+        blockedSlotsByDate,
+        occupiedSlotsByDate,
+        orders,
+        photographers,
+        fgUnavailableByPhotographer,
+      ] = await Promise.all([
+        StudioModel.getPackages(),
+        StudioModel.getSitePhotos(),
+        StudioModel.getPortfolio(),
+        StudioModel.getBlockedSlotsByDate(),
+        StudioModel.getOccupiedSlotsByDate(staff),
+        StudioModel.listOrdersForUser(req.user),
+        staff ? StudioModel.listPhotographers() : Promise.resolve([]),
+        staff ? StudioModel.getFgUnavailableMap() : Promise.resolve({}),
+      ]);
 
       return res.status(200).json({
         success: true,
@@ -44,6 +54,8 @@ export const StudioController = {
         blockedSlotsByDate,
         occupiedSlotsByDate,
         orders,
+        photographers,
+        fgUnavailableByPhotographer,
       });
     } catch (error) {
       return next(error);
@@ -143,6 +155,25 @@ export const StudioController = {
             });
           }
           patch.whatsappUrl = safeWa;
+        }
+      }
+
+      if (req.body?.instagramUrl !== undefined) {
+        const rawIg = String(req.body.instagramUrl || '').trim();
+        if (!rawIg) {
+          patch.instagramUrl = '';
+        } else {
+          const safeIg = sanitizeUrl(rawIg, {
+            allowRelative: false,
+            allowDataImage: false,
+          });
+          if (!safeIg) {
+            return res.status(400).json({
+              success: false,
+              message: 'Link Instagram harus diawali http:// atau https://.',
+            });
+          }
+          patch.instagramUrl = safeIg;
         }
       }
 
@@ -281,6 +312,40 @@ export const StudioController = {
         toDateStr
       );
       return res.status(200).json({ success: true, blockedSlotsByDate });
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  async toggleMyUnavailableSlot(req, res, next) {
+    try {
+      const dateStr = String(req.body?.dateStr || '');
+      const slotId = Number(req.body?.slotId);
+
+      if (!isValidDateString(dateStr) || !Number.isInteger(slotId) || slotId < 1 || slotId > 16) {
+        return res.status(400).json({ success: false, message: 'Tanggal atau jam tidak valid.' });
+      }
+
+      const fgUnavailableByPhotographer = await StudioModel.toggleFgUnavailableSlot(
+        req.user.id,
+        dateStr,
+        slotId
+      );
+      return res.status(200).json({ success: true, fgUnavailableByPhotographer });
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  async getPhotographerMonthlyStats(req, res, next) {
+    try {
+      const todayWib = getTodayWibDate();
+      const rawMonth = String(req.query?.month || '').trim();
+      const month = /^\d{4}-\d{2}$/.test(rawMonth)
+        ? rawMonth
+        : todayWib.dateStr.slice(0, 7);
+      const stats = await StudioModel.getPhotographerMonthlyStats(month);
+      return res.status(200).json({ success: true, month, stats });
     } catch (error) {
       return next(error);
     }
@@ -458,8 +523,26 @@ export const StudioController = {
 
       const updated = await StudioModel.completeBooking(
         order.id,
-        safeLink || 'https://drive.google.com/drive/folders/etherna-story-hasil-foto'
+        safeLink || ''
       );
+      return res.status(200).json({ success: true, order: updated });
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  async assignPhotographer(req, res, next) {
+    try {
+      const order = await StudioModel.getBookingById(req.params.id);
+      if (!order) {
+        return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan.' });
+      }
+      const rawFgId = req.body?.photographerId;
+      const photographerId =
+        rawFgId === null || rawFgId === '' || rawFgId === undefined
+          ? null
+          : Number(rawFgId);
+      const updated = await StudioModel.assignPhotographer(order.id, photographerId);
       return res.status(200).json({ success: true, order: updated });
     } catch (error) {
       return next(error);

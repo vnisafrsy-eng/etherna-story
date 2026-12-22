@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { ChevronDown, LogOut, LayoutDashboard, CalendarCheck, Menu, X, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { Button } from '@/components/ui/button';
 
 function getInitials(name) {
   if (!name) return 'ES';
@@ -11,8 +12,8 @@ function getInitials(name) {
 
 export default function Navbar({
   activeTab = 'katalog',
-  setActiveTab = () => {},
-  onOpenAuth = () => {},
+  setActiveTab = () => { },
+  onOpenAuth = () => { },
   user: propUser = null,
   onLogout: propLogout = null,
 }) {
@@ -38,15 +39,30 @@ export default function Navbar({
     String(user?.role || '').toLowerCase()
   );
 
+  const [activeSection, setActiveSection] = useState('portofolio');
+
   const navItems = [
-    { id: 'katalog', label: 'Paket Foto' },
-    { id: 'pilih-jadwal', label: 'Cek Jadwal' },
-    { id: 'reservasi', label: 'Pesanan Saya' },
+    { id: 'portofolio', label: 'Beranda' },
+    { id: 'paket-foto', label: 'Paket Foto' },
+    { id: 'faq', label: 'Tanya Jawab' },
+    { id: 'kontak', label: 'Kontak' },
   ];
 
   const handleSelectNav = (tabId) => {
     setActiveTab(tabId);
     setMobileMenuOpen(false);
+  };
+
+  const handleSelectSection = (sectionId) => {
+    setActiveSection(sectionId);
+    setActiveTab('katalog');
+    setMobileMenuOpen(false);
+    setTimeout(() => {
+      const el = document.getElementById(sectionId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 60);
   };
 
   const triggerLogout = () => {
@@ -65,25 +81,24 @@ export default function Navbar({
           onClick={() => handleSelectNav('katalog')}
           className="text-left focus:outline-none group"
         >
-          <span className="text-xl sm:text-2xl font-serif font-bold tracking-tight text-[#261A12] block leading-none">
+          <span className="text-xl sm:text-2xl font-brand font-bold tracking-tight text-[#261A12] block leading-none">
             Etherna Story
           </span>
         </button>
 
-        {/* Navigation Links (Desktop) */}
+        {/* Navigation Links (Desktop - Fokus ke Landing Page Showcase) */}
         <nav className="hidden md:flex items-center space-x-8 text-sm">
           {navItems.map((item) => {
-            const isActive = activeTab === item.id;
+            const isActive = activeTab === 'katalog' && activeSection === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => handleSelectNav(item.id)}
-                className={`py-2 transition-colors ${
-                  isActive
+                onClick={() => handleSelectSection(item.id)}
+                className={`py-2 transition-colors ${isActive
                     ? 'text-[#261A12] font-bold border-b-2 border-[#4A3222]'
                     : 'text-[#6E5A4C] font-medium hover:text-[#261A12] border-b-2 border-transparent'
-                }`}
+                  }`}
               >
                 {item.label}
               </button>
@@ -95,20 +110,21 @@ export default function Navbar({
         <div className="flex items-center gap-2.5 sm:gap-3">
           {!user ? (
             <>
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={() => onOpenAuth('login')}
-                className="hidden sm:inline-flex items-center justify-center px-4 py-2 rounded-lg border border-[#E4D7C8] bg-[#FFFFFF] hover:bg-[#FAF6F0] text-[#261A12] text-sm font-medium transition-colors"
+                className="hidden sm:inline-flex border-[#E4D7C8] bg-[#FFFFFF] hover:bg-[#FAF6F0] text-[#261A12]"
               >
                 Masuk
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={() => handleSelectNav('pilih-jadwal')}
-                className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold transition-colors"
+                className="bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] font-semibold"
               >
                 Pesan Sekarang
-              </button>
+              </Button>
             </>
           ) : (
             <>
@@ -165,7 +181,7 @@ export default function Navbar({
                       <p className="text-[11px] text-[#6E5A4C] truncate">
                         {user.email}
                       </p>
-                      <span className="inline-block mt-1.5 text-[10px] font-semibold px-2 py-0.5 rounded bg-[#FAF6F0] border border-[#E4D7C8] text-[#4A3222]">
+                      <span className="inline-block mt-1.5 text-[10px] font-semibold px-2 py-0.5 rounded bg-[#FAF6F0] border border-[#E4D7C8] text-[#261A12]">
                         {user.role || 'Pelanggan'}
                       </span>
                     </div>
@@ -244,17 +260,16 @@ export default function Navbar({
       {mobileMenuOpen && (
         <div className="md:hidden bg-[#FFFFFF] border-t border-[#E4D7C8] px-4 py-3 space-y-1">
           {navItems.map((item) => {
-            const isActive = activeTab === item.id;
+            const isActive = activeTab === 'katalog' && activeSection === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => handleSelectNav(item.id)}
-                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm ${
-                  isActive
-                    ? 'bg-[#FAF6F0] text-[#4A3222] font-bold border-l-2 border-[#4A3222]'
+                onClick={() => handleSelectSection(item.id)}
+                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm ${isActive
+                    ? 'bg-[#FAF6F0] text-[#261A12] font-bold border-l-2 border-[#4A3222]'
                     : 'text-[#6E5A4C] font-medium hover:bg-[#FAF6F0]'
-                }`}
+                  }`}
               >
                 {item.label}
               </button>
@@ -263,12 +278,23 @@ export default function Navbar({
           {user && (
             <button
               type="button"
-              onClick={() => handleSelectNav('profil')}
-              className={`w-full text-left px-3 py-2.5 rounded-lg text-sm ${
-                activeTab === 'profil'
-                  ? 'bg-[#FAF6F0] text-[#4A3222] font-bold border-l-2 border-[#4A3222]'
+              onClick={() => handleSelectNav('reservasi')}
+              className={`w-full text-left px-3 py-2.5 rounded-lg text-sm ${activeTab === 'reservasi'
+                  ? 'bg-[#FAF6F0] text-[#261A12] font-bold border-l-2 border-[#4A3222]'
                   : 'text-[#6E5A4C] font-medium hover:bg-[#FAF6F0]'
-              }`}
+                }`}
+            >
+              Pesanan Saya
+            </button>
+          )}
+          {user && (
+            <button
+              type="button"
+              onClick={() => handleSelectNav('profil')}
+              className={`w-full text-left px-3 py-2.5 rounded-lg text-sm ${activeTab === 'profil'
+                  ? 'bg-[#FAF6F0] text-[#261A12] font-bold border-l-2 border-[#4A3222]'
+                  : 'text-[#6E5A4C] font-medium hover:bg-[#FAF6F0]'
+                }`}
             >
               Edit Profil &amp; Kata Sandi
             </button>
@@ -277,11 +303,10 @@ export default function Navbar({
             <button
               type="button"
               onClick={() => handleSelectNav('admin')}
-              className={`w-full text-left px-3 py-2.5 rounded-lg text-sm ${
-                activeTab === 'admin'
-                  ? 'bg-[#FAF6F0] text-[#4A3222] font-bold'
+              className={`w-full text-left px-3 py-2.5 rounded-lg text-sm ${activeTab === 'admin'
+                  ? 'bg-[#FAF6F0] text-[#261A12] font-bold'
                   : 'text-[#6E5A4C] font-medium hover:bg-[#FAF6F0]'
-              }`}
+                }`}
             >
               Workspace Studio (Admin)
             </button>
@@ -293,7 +318,7 @@ export default function Navbar({
                 setMobileMenuOpen(false);
                 onOpenAuth('login');
               }}
-              className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-[#4A3222] hover:bg-[#FAF6F0]"
+              className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-[#261A12] hover:bg-[#FAF6F0]"
             >
               Masuk / Daftar Akun
             </button>

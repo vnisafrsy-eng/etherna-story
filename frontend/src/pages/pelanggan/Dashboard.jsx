@@ -19,6 +19,9 @@ import {
 } from '../../utils/bookingUtils';
 import { sanitizeExternalHref } from '../../utils/imageUtils';
 import { useBooking } from '../../context/BookingContext';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
 
 function loadMidtransSnapScript(clientKey, isProduction) {
   return new Promise((resolve, reject) => {
@@ -297,19 +300,19 @@ export default function DashboardPelanggan({
                   {/* Status Badge */}
                   <div>
                     {isUnpaidOrExpired && (
-                      <span className="inline-block text-xs font-semibold px-3 py-1 rounded-md bg-[#B67E3B]/15 text-[#7C501B] border border-[#B67E3B]/40">
+                      <Badge variant="outline" className="text-xs font-semibold px-3 py-1 rounded-md bg-amber-50 text-amber-800 border-amber-200">
                         Belum Dibayar
-                      </span>
+                      </Badge>
                     )}
                     {isConfirmed && (
-                      <span className="inline-block text-xs font-semibold px-3 py-1 rounded-md bg-[#4A3222]/10 text-[#4A3222] border border-[#4A3222]/30">
+                      <Badge variant="outline" className="text-xs font-semibold px-3 py-1 rounded-md bg-[#4A3222]/10 text-[#261A12] border-[#4A3222]/30">
                         Jadwal Terkonfirmasi
-                      </span>
+                      </Badge>
                     )}
                     {isCompleted && (
-                      <span className="inline-block text-xs font-semibold px-3 py-1 rounded-md bg-[#B67E3B]/20 text-[#7C501B] border border-[#B67E3B]/50">
+                      <Badge variant="outline" className="text-xs font-semibold px-3 py-1 rounded-md bg-emerald-50 text-emerald-700 border-emerald-200">
                         Selesai Difoto
-                      </span>
+                      </Badge>
                     )}
                   </div>
                 </div>
@@ -321,7 +324,7 @@ export default function DashboardPelanggan({
                       Tanggal Pemotretan
                     </span>
                     <p className="font-semibold text-[#261A12] flex items-center gap-1.5">
-                      <Calendar className="w-4 h-4 text-[#4A3222] shrink-0" />
+                      <Calendar className="w-4 h-4 text-[#261A12] shrink-0" />
                       {formatIndonesianDate(order.date)}
                     </p>
                   </div>
@@ -331,7 +334,7 @@ export default function DashboardPelanggan({
                       Jam &amp; Durasi ({order.totalHours} Jam)
                     </span>
                     <p className="font-semibold text-[#261A12] flex items-center gap-1.5 tabular-nums">
-                      <Clock className="w-4 h-4 text-[#4A3222] shrink-0" />
+                      <Clock className="w-4 h-4 text-[#261A12] shrink-0" />
                       {formatSlotRange(order.slotIds)} WIB
                     </p>
                   </div>
@@ -401,7 +404,7 @@ export default function DashboardPelanggan({
                 {isConfirmed && (
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[#E4D7C8]">
                     <p className="text-xs sm:text-sm text-[#6E5A4C] flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#4A3222] shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-[#261A12] shrink-0" />
                       Pembayaran lunas ({order.paymentMethod || 'QRIS'}). Datang 10 menit sebelum jam foto ya.
                     </p>
                     <button
@@ -418,15 +421,21 @@ export default function DashboardPelanggan({
                 {/* State 3: Selesai Difoto */}
                 {isCompleted && (
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[#E4D7C8]">
-                    <a
-                      href={sanitizeExternalHref(order.driveLink)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#9E692B] hover:bg-[#855520] text-[#FFFFFF] text-sm font-semibold transition-colors"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                      Buka &amp; Unduh Hasil Foto (Google Drive)
-                    </a>
+                    {sanitizeExternalHref(order.driveLink) ? (
+                      <a
+                        href={sanitizeExternalHref(order.driveLink)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#9E692B] hover:bg-[#855520] text-[#FFFFFF] text-sm font-semibold transition-colors"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                        Buka &amp; Unduh Hasil Foto (Google Drive)
+                      </a>
+                    ) : (
+                      <span className="inline-flex items-center px-3.5 py-2 rounded-lg bg-[#FAF6F0] border border-[#E4D7C8] text-xs font-medium text-[#6E5A4C]">
+                        Sesi selesai — link Google Drive sedang disiapkan oleh fotografer
+                      </span>
+                    )}
 
                     <button
                       type="button"
@@ -446,7 +455,7 @@ export default function DashboardPelanggan({
 
       {/* MODAL PEMBAYARAN SEDERHANA (QRIS / TRANSFER BANK) */}
       {activePayingOrder && (
-        <div className="fixed inset-0 z-50 bg-[#261A12]/50 flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-[#4A3222]/50 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg max-w-md w-full p-6 space-y-5 my-8">
             <div className="flex items-start justify-between gap-4 border-b border-[#E4D7C8] pb-4">
               <div>
@@ -467,17 +476,19 @@ export default function DashboardPelanggan({
               </button>
             </div>
 
-            <div className="bg-[#FAF6F0] border border-[#E4D7C8] rounded-lg p-4 flex items-center justify-between">
-              <span className="text-sm text-[#6E5A4C]">Total Dibayar</span>
-              <span className="font-serif text-2xl font-bold text-[#261A12] tabular-nums">
-                Rp {activePayingOrder.totalPrice.toLocaleString('id-ID')}
-              </span>
-            </div>
+            <Card className="bg-[#FAF6F0] border-[#E4D7C8] shadow-none py-0">
+              <CardContent className="p-4 flex items-center justify-between">
+                <span className="text-sm text-[#6E5A4C]">Total Dibayar</span>
+                <span className="font-serif text-2xl font-bold text-[#261A12] tabular-nums">
+                  Rp {activePayingOrder.totalPrice.toLocaleString('id-ID')}
+                </span>
+              </CardContent>
+            </Card>
 
             {midtransConfig?.enabled ? (
               <div className="space-y-4">
-                <div className="rounded-lg border border-[#D4BEAA] bg-[#F5ECE1] p-4 space-y-1.5 text-xs text-[#261A12]">
-                  <p className="font-semibold text-[#4A3222]">
+                <div className="rounded-lg border border-[#D4BEAA] bg-[#EFE6DA] p-4 space-y-1.5 text-xs text-[#261A12]">
+                  <p className="font-semibold text-[#261A12]">
                     Pembayaran Digital Midtrans ({midtransConfig.isProduction ? 'Produksi' : 'Sandbox'})
                   </p>
                   <p className="text-[#6E5A4C] leading-relaxed">
@@ -493,16 +504,16 @@ export default function DashboardPelanggan({
                   >
                     Nanti Saja
                   </button>
-                  <button
+                  <Button
                     type="button"
                     disabled={actionBusyId === activePayingOrder.id}
                     onClick={handleMidtransSnapPay}
-                    className="px-5 py-2.5 rounded-lg bg-[#4A3222] hover:bg-[#362317] disabled:opacity-60 text-[#FFFFFF] text-sm font-semibold"
+                    className="px-5 py-2.5 h-10 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold"
                   >
                     {actionBusyId === activePayingOrder.id
                       ? 'Membuka Midtrans...'
                       : 'Lanjut Bayar via Midtrans'}
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : (
@@ -573,7 +584,7 @@ export default function DashboardPelanggan({
                         >
                           {copiedBank === item.bank ? (
                             <>
-                              <Check className="w-3.5 h-3.5 text-[#4A3222]" />
+                              <Check className="w-3.5 h-3.5 text-[#261A12]" />
                               Tersalin
                             </>
                           ) : (
@@ -615,7 +626,7 @@ export default function DashboardPelanggan({
 
       {/* MODAL BUKTI LUNAS SEDERHANA */}
       {receiptOrder && (
-        <div className="fixed inset-0 z-50 bg-[#261A12]/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#4A3222]/50 flex items-center justify-center p-4">
           <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg max-w-md w-full p-6 space-y-5">
             <div className="flex items-start justify-between border-b border-[#E4D7C8] pb-4">
               <div>
@@ -668,7 +679,7 @@ export default function DashboardPelanggan({
               </div>
               <div className="flex justify-between pt-3 border-t border-[#E4D7C8]">
                 <span className="font-semibold text-[#261A12]">Status</span>
-                <span className="font-bold text-[#4A3222]">LUNAS</span>
+                <span className="font-bold text-[#261A12]">LUNAS</span>
               </div>
               <div className="flex justify-between">
                 <span className="font-semibold text-[#261A12]">Total Bayar</span>

@@ -11,6 +11,11 @@ import {
   Phone,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export default function Login({
   initialMode = 'login',
@@ -97,9 +102,10 @@ export default function Login({
         </div>
 
         {/* Main Card */}
-        <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 sm:p-8 space-y-6">
+        <Card className="bg-[#FFFFFF] border-[#E4D7C8] rounded-xl shadow-none py-0">
+          <CardContent className="p-6 sm:p-8 space-y-6">
           <div className="space-y-1.5">
-            <span className="font-serif text-xl font-bold text-[#261A12] block">
+            <span className="font-brand text-xl font-bold text-[#261A12] block">
               Etherna Story
             </span>
             <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#261A12]">
@@ -113,33 +119,25 @@ export default function Login({
           </div>
 
           {/* Mode Switcher */}
-          <div className="grid grid-cols-2 gap-1.5 bg-[#FAF6F0] border border-[#E4D7C8] p-1 rounded-lg">
-            <button
-              type="button"
-              onClick={() => switchMode('login')}
-              className={`py-2 rounded-md text-xs font-semibold transition-colors ${
-                mode === 'login'
-                  ? 'bg-[#FFFFFF] text-[#261A12] border border-[#E4D7C8]'
-                  : 'text-[#6E5A4C] hover:text-[#261A12]'
-              }`}
-            >
-              Masuk
-            </button>
-            <button
-              type="button"
-              onClick={() => switchMode('register')}
-              className={`py-2 rounded-md text-xs font-semibold transition-colors ${
-                mode === 'register'
-                  ? 'bg-[#FFFFFF] text-[#261A12] border border-[#E4D7C8]'
-                  : 'text-[#6E5A4C] hover:text-[#261A12]'
-              }`}
-            >
-              Daftar Akun Baru
-            </button>
-          </div>
+          <Tabs value={mode} onValueChange={switchMode} className="w-full">
+            <TabsList className="grid grid-cols-2 w-full bg-[#FAF6F0] border border-[#E4D7C8] p-1 h-auto">
+              <TabsTrigger
+                value="login"
+                className="py-2 text-xs font-semibold data-[state=active]:bg-[#FFFFFF] data-[state=active]:text-[#261A12] data-[state=active]:shadow-none"
+              >
+                Masuk
+              </TabsTrigger>
+              <TabsTrigger
+                value="register"
+                className="py-2 text-xs font-semibold data-[state=active]:bg-[#FFFFFF] data-[state=active]:text-[#261A12] data-[state=active]:shadow-none"
+              >
+                Daftar Akun Baru
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
           {notice && !displayError && (
-            <div className="rounded-lg border border-[#D4BEAA] bg-[#F5ECE1] p-3.5 text-xs text-[#4A3222] font-medium">
+            <div className="rounded-lg border border-[#D4BEAA] bg-[#EFE6DA] p-3.5 text-xs text-[#261A12] font-medium">
               {notice}
             </div>
           )}
@@ -157,44 +155,44 @@ export default function Login({
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'register' && (
               <div className="space-y-1.5">
-                <label
+                <Label
                   htmlFor="auth-fullname"
-                  className="block text-xs font-semibold text-[#261A12]"
+                  className="text-xs font-semibold text-[#261A12]"
                 >
                   Nama Lengkap
-                </label>
+                </Label>
                 <div className="relative">
                   <User className="w-4 h-4 text-[#6E5A4C] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
+                  <Input
                     id="auth-fullname"
                     type="text"
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Contoh: Budi Santoso"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none text-sm text-[#261A12]"
+                    className="pl-10 pr-4 py-2.5 h-10 border-[#E4D7C8] bg-[#FAF6F0] focus-visible:bg-[#FFFFFF] focus-visible:border-[#4A3222] text-sm text-[#261A12]"
                   />
                 </div>
               </div>
             )}
 
             <div className="space-y-1.5">
-              <label
+              <Label
                 htmlFor="auth-email"
-                className="block text-xs font-semibold text-[#261A12]"
+                className="text-xs font-semibold text-[#261A12]"
               >
                 Alamat Email
-              </label>
+              </Label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-[#6E5A4C] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
+                <Input
                   id="auth-email"
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="nama@email.com"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none text-sm text-[#261A12]"
+                  className="pl-10 pr-4 py-2.5 h-10 border-[#E4D7C8] bg-[#FAF6F0] focus-visible:bg-[#FFFFFF] focus-visible:border-[#4A3222] text-sm text-[#261A12]"
                 />
               </div>
             </div>
@@ -292,10 +290,10 @@ export default function Login({
               </label>
             )}
 
-            <button
+            <Button
               type="submit"
               disabled={submitting}
-              className="w-full py-3 px-4 rounded-lg bg-[#4A3222] hover:bg-[#362317] disabled:opacity-60 text-[#FFFFFF] text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+              className="w-full h-11 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold"
             >
               {submitting
                 ? 'Memproses...'
@@ -303,9 +301,10 @@ export default function Login({
                   ? 'Daftar & Lanjutkan'
                   : 'Masuk'}
               <ArrowRight className="w-4 h-4" />
-            </button>
+            </Button>
           </form>
-        </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

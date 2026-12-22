@@ -1,5 +1,12 @@
-import { useState, useMemo } from 'react';
-import { Calendar, Check, ArrowRight, AlertCircle } from 'lucide-react';
+import { useState, useMemo, useEffect } from 'react';
+import {
+  Calendar,
+  Check,
+  ArrowRight,
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
 import {
   TIME_SLOTS,
   HOURLY_RATE,
@@ -10,6 +17,50 @@ import {
   getTodayDateString,
 } from '../../utils/bookingUtils';
 import { useBooking } from '../../context/BookingContext';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+
+const MONTH_NAMES_ID = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+const DAY_HEADERS_ID = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+function buildMonthGrid(year, monthIdx) {
+  const firstDay = new Date(year, monthIdx, 1);
+  // Monday = 0, ..., Sunday = 6
+  const startOffset = (firstDay.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+  const cells = [];
+
+  for (let i = 0; i < startOffset; i += 1) {
+    cells.push(null);
+  }
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const mm = String(monthIdx + 1).padStart(2, '0');
+    const dd = String(day).padStart(2, '0');
+    cells.push({
+      day,
+      dateStr: `${year}-${mm}-${dd}`,
+    });
+  }
+  return {
+    title: `${MONTH_NAMES_ID[monthIdx]} ${year}`,
+    cells,
+  };
+}
 
 export default function PilihJadwal({
   initialPackageId = '',
@@ -33,10 +84,59 @@ export default function PilihJadwal({
   const [selectedVariant, setSelectedVariant] = useState('Signature');
   const [groupSize, setGroupSize] = useState(3);
   const [selectedDate, setSelectedDate] = useState(today);
+  const [showCalendar, setShowCalendar] = useState(true);
+  const [calMonth, setCalMonth] = useState(() => {
+    const [y, m] = today.split('-').map(Number);
+    return { year: y, month: m - 1 };
+  });
   const [selectedSlots, setSelectedSlots] = useState([]);
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [nowHour, setNowHour] = useState(() => new Date().getHours());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const h = new Date().getHours();
+      setNowHour(h);
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const todayYearMonth = useMemo(() => {
+    const [y, m] = today.split('-').map(Number);
+    return { year: y, month: m - 1 };
+  }, [today]);
+
+  const canGoPrevMonth =
+    calMonth.year > todayYearMonth.year ||
+    (calMonth.year === todayYearMonth.year &&
+      calMonth.month > todayYearMonth.month);
+
+  const handlePrevMonth = () => {
+    if (!canGoPrevMonth) return;
+    setCalMonth((prev) =>
+      prev.month === 0
+        ? { year: prev.year - 1, month: 11 }
+        : { year: prev.year, month: prev.month - 1 }
+    );
+  };
+
+  const handleNextMonth = () => {
+    setCalMonth((prev) =>
+      prev.month === 11
+        ? { year: prev.year + 1, month: 0 }
+        : { year: prev.year, month: prev.month + 1 }
+    );
+  };
+
+  const calendarMonths = useMemo(() => {
+    const first = buildMonthGrid(calMonth.year, calMonth.month);
+    const nextY = calMonth.month === 11 ? calMonth.year + 1 : calMonth.year;
+    const nextM = calMonth.month === 11 ? 0 : calMonth.month + 1;
+    const second = buildMonthGrid(nextY, nextM);
+    return [first, second];
+  }, [calMonth]);
 
   const selectedPackage =
     packages.find((p) => p.id === selectedPackageId) || null;
@@ -46,13 +146,12 @@ export default function PilihJadwal({
     if (dateStr < today) return true;
     if (dateStr > today) return false;
 
-    const currentHour = new Date().getHours();
     const slotStartHour =
       slot.startHour !== undefined
         ? Number(slot.startHour)
         : Number(String(slot.label).split('.')[0]);
 
-    return slotStartHour <= currentHour;
+    return slotStartHour <= nowHour;
   };
 
   const handleDateChange = (nextDate) => {
@@ -99,6 +198,20 @@ export default function PilihJadwal({
     }
     if (selectedSlots.length === 0) {
       setErrorMsg('Silakan pilih minimal 1 jam pemotretan terlebih dahulu.');
+      return;
+    }
+    const hasPassedSlot = selectedSlots.some((sid) => {
+      const slotObj = TIME_SLOTS.find((s) => s.id === sid);
+      return slotObj ? isSlotPassed(selectedDate, slotObj) : false;
+    });
+    if (hasPassedSlot) {
+      setSelectedSlots((prev) =>
+        prev.filter((sid) => {
+          const slotObj = TIME_SLOTS.find((s) => s.id === sid);
+          return slotObj ? !isSlotPassed(selectedDate, slotObj) : false;
+        })
+      );
+      setErrorMsg('Salah satu jam yang dipilih sudah lewat dan tidak dapat dipesan lagi.');
       return;
     }
     setErrorMsg('');
@@ -154,7 +267,7 @@ export default function PilihJadwal({
                     }}
                     className={`text-left p-4 rounded-lg border transition-colors flex flex-col justify-between gap-3 ${
                       isSelected
-                        ? 'border-[#4A3222] bg-[#F5ECE1]/60'
+                        ? 'border-[#4A3222] bg-[#EFE6DA]/60'
                         : 'border-[#E4D7C8] bg-[#FFFFFF] hover:border-[#4A3222]/50'
                     }`}
                   >
@@ -189,7 +302,7 @@ export default function PilihJadwal({
                       <span
                         className={
                           isSelected
-                            ? 'text-[#4A3222] font-semibold'
+                            ? 'text-[#261A12] font-semibold'
                             : 'text-[#6E5A4C]'
                         }
                       >
@@ -271,11 +384,10 @@ export default function PilihJadwal({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                   {[
                     { label: '1–5 orang', rate: 'Rp 150.000/org/jam', active: groupSize <= 5, preset: 3 },
-                    { label: '6–8 orang', rate: 'Rp 120.000/org/jam', active: groupSize >= 6 && groupSize <= 8, preset: 6 },
-                    { label: '9–12 orang', rate: 'Rp 120.000/org/jam', active: groupSize >= 9, preset: 9 },
+                    { label: '6–12 orang', rate: 'Rp 120.000/org/jam', active: groupSize >= 6, preset: 6 },
                   ].map((tier) => (
                     <button
                       key={tier.label}
@@ -283,7 +395,7 @@ export default function PilihJadwal({
                       onClick={() => setGroupSize(tier.preset)}
                       className={`p-2.5 rounded-lg border text-left transition-colors ${
                         tier.active
-                          ? 'border-[#4A3222] bg-[#F5ECE1]/70 text-[#261A12]'
+                          ? 'border-[#4A3222] bg-[#EFE6DA]/70 text-[#261A12]'
                           : 'border-[#E4D7C8] bg-[#FAF6F0] text-[#6E5A4C]'
                       }`}
                     >
@@ -302,20 +414,98 @@ export default function PilihJadwal({
               <h2 className="text-base font-bold text-[#261A12]">
                 Langkah 2: Pilih Tanggal
               </h2>
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#261A12] border border-[#E4D7C8] rounded-lg px-3 py-1.5 bg-[#FAF6F0]">
-                <Calendar className="w-3.5 h-3.5 text-[#4A3222]" />
-                <span>Tanggal Lain:</span>
-                <input
-                  type="date"
-                  min={today}
-                  value={selectedDate}
-                  onChange={(e) => {
-                    if (e.target.value) handleDateChange(e.target.value);
-                  }}
-                  className="bg-transparent text-xs font-semibold text-[#261A12] focus:outline-none"
-                />
-              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCalendar((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#261A12] border border-[#D4BEAA] rounded-lg px-3 py-1.5 bg-[#EFE6DA] hover:bg-[#EFE6DA] transition-colors"
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>{showCalendar ? 'Tutup Kalender' : 'Buka Kalender'}</span>
+                </button>
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#261A12] border border-[#E4D7C8] rounded-lg px-3 py-1.5 bg-[#FAF6F0]">
+                  <span>Tanggal:</span>
+                  <input
+                    type="date"
+                    min={today}
+                    value={selectedDate}
+                    onChange={(e) => {
+                      if (e.target.value) handleDateChange(e.target.value);
+                    }}
+                    className="bg-transparent text-xs font-semibold text-[#261A12] focus:outline-none"
+                  />
+                </label>
+              </div>
             </div>
+
+            {/* Kalender Visual 1 Bulan */}
+            {showCalendar && (
+              <div className="rounded-lg border border-[#E4D7C8] bg-[#FAF6F0]/60 p-4 sm:p-5">
+                <div className="max-w-md mx-auto space-y-4">
+                  <div className="flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={handlePrevMonth}
+                      disabled={!canGoPrevMonth}
+                      aria-label="Bulan sebelumnya"
+                      className="p-1.5 rounded-lg border border-[#E4D7C8] bg-[#FFFFFF] text-[#261A12] hover:bg-[#EFE6DA] disabled:opacity-35"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <h3 className="text-sm font-bold text-[#261A12]">
+                      {calendarMonths[0].title}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={handleNextMonth}
+                      aria-label="Bulan berikutnya"
+                      className="p-1.5 rounded-lg border border-[#E4D7C8] bg-[#FFFFFF] text-[#261A12] hover:bg-[#EFE6DA]"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1 text-center">
+                    {DAY_HEADERS_ID.map((dh) => (
+                      <span
+                        key={dh}
+                        className="text-[11px] font-semibold text-[#6E5A4C] py-1"
+                      >
+                        {dh}
+                      </span>
+                    ))}
+
+                    {calendarMonths[0].cells.map((cell, cIdx) => {
+                      if (!cell) {
+                        return <span key={`empty-${cIdx}`} className="h-9" />;
+                      }
+                      const isPast = cell.dateStr < today;
+                      const isToday = cell.dateStr === today;
+                      const isSelected = cell.dateStr === selectedDate;
+                      return (
+                        <button
+                          key={cell.dateStr}
+                          type="button"
+                          disabled={isPast}
+                          onClick={() => handleDateChange(cell.dateStr)}
+                          className={`h-9 w-9 mx-auto rounded-full text-xs font-semibold tabular-nums flex items-center justify-center transition-colors ${
+                            isSelected
+                              ? 'bg-[#4A3222] text-[#FFFFFF]'
+                              : isPast
+                                ? 'text-[#6E5A4C]/35 cursor-not-allowed'
+                                : isToday
+                                  ? 'border border-[#4A3222] text-[#261A12] bg-[#FFFFFF] hover:bg-[#EFE6DA]'
+                                  : 'text-[#261A12] hover:bg-[#EFE6DA]'
+                          }`}
+                        >
+                          {cell.day}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Pilihan tanggal horizontal */}
             <div className="flex items-stretch gap-2.5 overflow-x-auto pb-2">
@@ -429,7 +619,7 @@ export default function PilihJadwal({
                     <span className="block text-sm font-semibold text-[#261A12] tabular-nums">
                       {slot.label}
                     </span>
-                    <span className="inline-block mt-1.5 text-[11px] font-semibold text-[#7C501B]">
+                    <span className="inline-block mt-1.5 text-[11px] font-semibold text-[#261A12]">
                       Tersedia
                     </span>
                   </button>
@@ -457,7 +647,8 @@ export default function PilihJadwal({
 
         {/* KOLOM KANAN (35% - Ringkasan Pesanan Sticky) */}
         <aside className="lg:col-span-4 lg:sticky lg:top-24">
-          <div className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-5">
+          <Card className="bg-[#FFFFFF] border-[#E4D7C8] rounded-xl shadow-none py-0">
+            <CardContent className="p-6 space-y-5">
             <h2 className="font-serif text-xl font-bold text-[#261A12] border-b border-[#E4D7C8] pb-3.5">
               Ringkasan Pesanan
             </h2>
@@ -515,19 +706,19 @@ export default function PilihJadwal({
 
             {/* Catatan opsional */}
             <div className="space-y-1.5 pt-2">
-              <label
+              <Label
                 htmlFor="booking-notes"
-                className="block text-xs font-semibold text-[#261A12]"
+                className="text-xs font-semibold text-[#261A12]"
               >
                 Catatan untuk Fotografer (misal: Lokasi kampus / fakultas)
-              </label>
-              <textarea
+              </Label>
+              <Textarea
                 id="booking-notes"
                 rows={3}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Contoh: Lokasi foto di depan Gedung Rektorat, bawa toga & keluarga 4 orang."
-                className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none p-3 text-sm text-[#261A12]"
+                className="rounded-lg border-[#E4D7C8] bg-[#FAF6F0] focus-visible:bg-[#FFFFFF] focus-visible:border-[#4A3222] text-sm text-[#261A12]"
               />
             </div>
 
@@ -538,16 +729,17 @@ export default function PilihJadwal({
               </div>
             )}
 
-            <button
+            <Button
               type="button"
               onClick={handleProceed}
               disabled={submitting}
-              className="w-full py-3.5 px-4 rounded-lg bg-[#4A3222] hover:bg-[#362317] disabled:opacity-60 text-[#FFFFFF] text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+              className="w-full h-11 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold"
             >
               <span>{submitting ? 'Menyimpan Pesanan...' : 'Lanjut ke Pembayaran'}</span>
               <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+            </Button>
+            </CardContent>
+          </Card>
         </aside>
       </div>
     </div>

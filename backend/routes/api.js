@@ -41,8 +41,10 @@ router.post('/site-photos/reset', requireAuth, requireAdmin, StudioController.re
 router.post('/portfolio', requireAuth, requireStaff, StudioController.addPortfolioItem);
 router.put('/portfolio/:id', requireAuth, requireStaff, StudioController.updatePortfolioItem);
 router.delete('/portfolio/:id', requireAuth, requireStaff, StudioController.deletePortfolioItem);
-router.post('/slots/toggle', requireAuth, requireStaff, StudioController.toggleSlot);
-router.post('/slots/open-range', requireAuth, requireStaff, StudioController.openScheduleRange);
+router.post('/slots/toggle', requireAuth, requireAdmin, StudioController.toggleSlot);
+router.post('/slots/open-range', requireAuth, requireAdmin, StudioController.openScheduleRange);
+router.post('/photographers/me/unavailable/toggle', requireAuth, requireStaff, StudioController.toggleMyUnavailableSlot);
+router.get('/photographers/monthly-stats', requireAuth, requireStaff, StudioController.getPhotographerMonthlyStats);
 
 // Pemesanan & Penyelesaian Sesi Foto
 router.post('/orders', requireAuth, StudioController.createOrder);
@@ -52,6 +54,7 @@ router.post('/orders/:id/sync-payment', requireAuth, StudioController.syncPaymen
 router.post('/orders/:id/cancel', requireAuth, StudioController.cancelOrder);
 router.patch('/orders/:id/drive-link', requireAuth, requireStaff, StudioController.updateDriveLink);
 router.patch('/orders/:id/complete', requireAuth, requireStaff, StudioController.completeOrder);
+router.patch('/orders/:id/assign-photographer', requireAuth, requireAdmin, StudioController.assignPhotographer);
 
 // Midtrans Payment Gateway Config & Webhook
 router.get('/payments/config', StudioController.getPaymentConfig);

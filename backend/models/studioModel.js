@@ -8,6 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const SITE_PHOTOS_FILE = path.resolve(__dirname, '../data/site-photos.json');
 const PORTFOLIO_FILE = path.resolve(__dirname, '../data/portfolio.json');
+const FG_UNAVAILABLE_FILE = path.resolve(__dirname, '../data/fg-unavailable.json');
 
 export const DEFAULT_PORTFOLIO = [
   {
@@ -82,8 +83,7 @@ export const DEFAULT_PACKAGES = [
       'Foto wisuda bareng sahabat atau satu jurusan (hitung per orang per jam).',
     facilities: [
       '1–5 orang: Rp 150.000 / orang / jam',
-      '6–8 orang: Rp 120.000 / orang / jam',
-      '9–12 orang: Rp 120.000 / orang / jam',
+      '6–12 orang: Rp 120.000 / orang / jam',
       'Include: File edit pilihan terbaik',
       'Include: Kolase feed IG siap unggah',
     ],
@@ -100,8 +100,7 @@ export const DEFAULT_PACKAGES = [
       'Rayakan momen kelulusan sidang bersama teman sekelompok (hitung per orang per jam).',
     facilities: [
       '1–5 orang: Rp 150.000 / orang / jam',
-      '6–8 orang: Rp 120.000 / orang / jam',
-      '9–12 orang: Rp 120.000 / orang / jam',
+      '6–12 orang: Rp 120.000 / orang / jam',
       'Include: File edit pilihan terbaik',
       'Include: Kolase feed IG siap unggah',
     ],
@@ -120,6 +119,7 @@ export const DEFAULT_SITE_PHOTOS = {
   scheduleNote:
     'Tersedia 16 pilihan jam foto per hari. Kamu bisa pesan 1 jam atau gabungkan beberapa jam sekaligus.',
   whatsappUrl: 'https://wa.me',
+  instagramUrl: 'https://instagram.com',
   footerNote: 'Paket Sendiri & Grup • Tanpa biaya tambahan tersembunyi',
 };
 
@@ -383,6 +383,7 @@ export const StudioModel = {
     await ensureColumn('services', 'image', 'LONGTEXT NULL');
     await ensureColumn('services', 'facilities', 'JSON NULL');
     await ensureColumn('bookings', 'drive_link', 'TEXT NULL');
+    await ensureColumn('bookings', 'photographer_id', 'INT NULL');
     await ensureColumn('payments', 'snap_token', 'VARCHAR(255) NULL');
     await ensureColumn('payments', 'redirect_url', 'TEXT NULL');
     await ensureUniqueIndex('schedules', 'uq_schedule_date_start', '`schedule_date`, `start_time`');
@@ -524,6 +525,58 @@ export const StudioModel = {
       `SELECT photographer_id FROM photographers WHERE status = 'active' ORDER BY photographer_id ASC LIMIT 1`
     );
     return rows[0]?.photographer_id || null;
+  },
+
+  async listPhotographers() {
+    const [rows] = await pool.query(
+      `SELECT p.photographer_id, p.user_id, p.photographer_name, p.phone, u.email
+       FROM photographers p
+       JOIN users u ON u.user_id = p.user_id
+       WHERE p.status = 'active' AND u.role = 'photographer'
+       ORDER BY p.photographer_id ASC`
+    );
+    return rows.map((r) => ({
+      photographerId: Number(r.photographer_id),
+      userId: String(r.user_id),
+      name: r.photographer_name,
+      email: r.email,
+      phone: r.phone || '',
+    }));
+  },
+
+  async getPhotographerMonthlyStats(monthStr) {
+    const targetMonth = /^\d{4}-\d{2}$/.test(String(monthStr || ''))
+      ? String(monthStr)
+      : new Date().toISOString().slice(0, 7);
+
+    const [rows] = await pool.query(
+      `SELECT p.photographer_id, p.user_id, p.photographer_name,
+              COUNT(b.booking_id) AS total_jobs,
+              COALESCE(SUM(b.duration), 0) AS total_hours,
+              COALESCE(SUM(CASE WHEN b.booking_status = 'completed' THEN 1 ELSE 0 END), 0) AS completed_jobs,
+              COALESCE(SUM(CASE WHEN b.booking_status = 'confirmed' THEN 1 ELSE 0 END), 0) AS active_jobs
+       FROM photographers p
+       JOIN users u ON u.user_id = p.user_id
+       LEFT JOIN bookings b
+         ON b.photographer_id = p.photographer_id
+        AND b.booking_status IN ('confirmed', 'completed')
+        AND DATE_FORMAT(b.booking_date, '%Y-%m') = ?
+       WHERE p.status = 'active' AND u.role = 'photographer'
+       GROUP BY p.photographer_id, p.user_id, p.photographer_name
+       ORDER BY p.photographer_id ASC`,
+      [targetMonth]
+    );
+
+    return rows.map((r) => ({
+      photographerId: Number(r.photographer_id),
+      userId: String(r.user_id),
+      name: r.photographer_name,
+      month: targetMonth,
+      totalJobs: Number(r.total_jobs || 0),
+      totalHours: Number(r.total_hours || 0),
+      completedJobs: Number(r.completed_jobs || 0),
+      activeJobs: Number(r.active_jobs || 0),
+    }));
   },
 
   // === SERVICES (PACKAGES) & SITE PHOTOS ===
@@ -671,6 +724,54 @@ export const StudioModel = {
     const next = current.filter((item) => item.id !== String(id));
     await this.savePortfolio(next);
     return next;
+  },
+
+  // === KETERSEDIAAN PRIBADI FOTOGRAFER (PER-FG) ===
+  async getFgUnavailableMap() {
+    try {
+      const raw = await fs.readFile(FG_UNAVAILABLE_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? parsed
+        : {};
+    } catch {
+      return {};
+    }
+  },
+
+  async toggleFgUnavailableSlot(userId, dateStr, slotId) {
+    const [rows] = await pool.query(
+      `SELECT photographer_id FROM photographers WHERE user_id = ? AND status = 'active' LIMIT 1`,
+      [Number(userId)]
+    );
+    const fgId = rows[0]?.photographer_id;
+    if (!fgId) {
+      throw Object.assign(
+        new Error('Data fotografer aktif untuk akun ini tidak ditemukan.'),
+        { statusCode: 404 }
+      );
+    }
+
+    const map = await this.getFgUnavailableMap();
+    const fgKey = String(fgId);
+    const byDate = map[fgKey] && typeof map[fgKey] === 'object' ? { ...map[fgKey] } : {};
+    const list = Array.isArray(byDate[dateStr]) ? [...byDate[dateStr]] : [];
+    const numSlot = Number(slotId);
+
+    const nextList = list.includes(numSlot)
+      ? list.filter((s) => s !== numSlot)
+      : [...list, numSlot].sort((a, b) => a - b);
+
+    if (nextList.length === 0) {
+      delete byDate[dateStr];
+    } else {
+      byDate[dateStr] = nextList;
+    }
+
+    const nextMap = { ...map, [fgKey]: byDate };
+    await fs.mkdir(path.dirname(FG_UNAVAILABLE_FILE), { recursive: true });
+    await fs.writeFile(FG_UNAVAILABLE_FILE, JSON.stringify(nextMap, null, 2), 'utf8');
+    return nextMap;
   },
 
   // === SCHEDULES (SLOTS) ===
@@ -865,6 +966,9 @@ export const StudioModel = {
         paymentMethod: latestPay?.payment_method || '',
         paidAt: latestPay?.paid_at ? formatPaidAtLabel(String(latestPay.paid_at)) : '',
         driveLink: row.drive_link || '',
+        photographerId: row.photographer_id ? Number(row.photographer_id) : null,
+        photographerUserId: row.photographer_user_id ? String(row.photographer_user_id) : null,
+        photographerName: row.photographer_name || '',
         createdAt: formatPaidAtLabel(String(row.created_at)) || 'Baru saja',
       };
     });
@@ -881,10 +985,12 @@ export const StudioModel = {
 
     const baseSelect = `
       SELECT b.*, u.name AS customer_name, u.email AS customer_email, u.phone AS customer_phone,
-             sv.service_name, sv.slug AS service_slug
+             sv.service_name, sv.slug AS service_slug,
+             ph.photographer_name, ph.user_id AS photographer_user_id
       FROM bookings b
       JOIN users u ON u.user_id = b.user_id
       JOIN services sv ON sv.service_id = b.service_id
+      LEFT JOIN photographers ph ON ph.photographer_id = b.photographer_id
     `;
 
     if (isStaff) {
@@ -902,15 +1008,58 @@ export const StudioModel = {
   async getBookingById(bookingCode) {
     const [rows] = await pool.query(
       `SELECT b.*, u.name AS customer_name, u.email AS customer_email, u.phone AS customer_phone,
-              sv.service_name, sv.slug AS service_slug
+              sv.service_name, sv.slug AS service_slug,
+              ph.photographer_name, ph.user_id AS photographer_user_id
        FROM bookings b
        JOIN users u ON u.user_id = b.user_id
        JOIN services sv ON sv.service_id = b.service_id
+       LEFT JOIN photographers ph ON ph.photographer_id = b.photographer_id
        WHERE b.booking_code = ? LIMIT 1`,
       [String(bookingCode)]
     );
     const hydrated = await this.hydrateBookings(rows);
     return hydrated[0] || null;
+  },
+
+  async assignPhotographer(bookingCode, photographerId) {
+    const order = await this.getBookingById(bookingCode);
+    if (!order) return null;
+
+    const fgId = photographerId ? Number(photographerId) : null;
+    if (fgId) {
+      const [fgRows] = await pool.query(
+        `SELECT photographer_id FROM photographers WHERE photographer_id = ? AND status = 'active' LIMIT 1`,
+        [fgId]
+      );
+      if (!fgRows[0]) {
+        throw Object.assign(new Error('Fotografer tidak ditemukan atau tidak aktif.'), {
+          statusCode: 404,
+        });
+      }
+    }
+
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      await conn.query(`UPDATE bookings SET photographer_id = ? WHERE booking_id = ?`, [
+        fgId,
+        order.bookingId,
+      ]);
+      await conn.query(
+        `UPDATE schedules s
+         JOIN booking_schedules bs ON bs.schedule_id = s.schedule_id
+         SET s.photographer_id = ?
+         WHERE bs.booking_id = ?`,
+        [fgId, order.bookingId]
+      );
+      await conn.commit();
+      return this.getBookingById(bookingCode);
+    } catch (error) {
+      await conn.rollback();
+      throw error;
+    } finally {
+      conn.release();
+    }
   },
 
   async createBookingTransactional({

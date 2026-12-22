@@ -18,17 +18,20 @@ export default function Footer({ onNavigate = () => {} }) {
   const safeWhatsappUrl = sanitizeExternalHref(
     sitePhotos?.whatsappUrl || 'https://wa.me'
   );
+  const safeInstagramUrl = sanitizeExternalHref(
+    sitePhotos?.instagramUrl || 'https://instagram.com'
+  );
   const footerNote =
     sitePhotos?.footerNote ||
     'Paket Sendiri & Grup • Tanpa biaya tambahan tersembunyi';
 
   return (
-    <footer className="bg-[#FFFFFF] border-t border-[#E4D7C8] text-[#6E5A4C] pt-12 pb-8 mt-16 text-sm no-print">
+    <footer id="kontak" className="bg-[#FFFFFF] border-t border-[#E4D7C8] text-[#6E5A4C] pt-12 pb-8 mt-16 text-sm no-print">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {/* Info Brand */}
           <div className="space-y-3">
-            <h3 className="font-serif font-bold text-xl text-[#261A12]">
+            <h3 className="font-brand font-bold text-xl text-[#261A12]">
               {brandTitle}
             </h3>
             <p className="text-sm text-[#6E5A4C] leading-relaxed">
@@ -36,7 +39,7 @@ export default function Footer({ onNavigate = () => {} }) {
             </p>
             {address && (
               <div className="flex items-start gap-2 text-xs text-[#6E5A4C] pt-1">
-                <MapPin className="w-4 h-4 text-[#4A3222] shrink-0 mt-0.5" />
+                <MapPin className="w-4 h-4 text-[#261A12] shrink-0 mt-0.5" />
                 <span>{address}</span>
               </div>
             )}
@@ -48,7 +51,7 @@ export default function Footer({ onNavigate = () => {} }) {
               {scheduleTitle}
             </h4>
             <div className="flex items-center gap-2 text-sm text-[#261A12] font-semibold">
-              <Clock className="w-4 h-4 text-[#4A3222]" />
+              <Clock className="w-4 h-4 text-[#261A12]" />
               <span>{scheduleHours}</span>
             </div>
             {scheduleNote && (
@@ -67,7 +70,7 @@ export default function Footer({ onNavigate = () => {} }) {
               <button
                 type="button"
                 onClick={() => onNavigate('pilih-jadwal')}
-                className="text-[#4A3222] hover:underline font-semibold"
+                className="text-[#261A12] hover:underline font-semibold"
               >
                 Lihat Jadwal Kosong &rarr;
               </button>
@@ -85,17 +88,43 @@ export default function Footer({ onNavigate = () => {} }) {
               >
                 Masuk Workspace Admin &amp; Fotografer
               </button>
-              {safeWhatsappUrl && (
-                <a
-                  href={safeWhatsappUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 mt-1 px-3.5 py-2 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-[#261A12] font-medium transition-colors"
-                >
-                  <MessageCircle className="w-3.5 h-3.5 text-[#4A3222]" />
-                  Tanya via WhatsApp
-                </a>
-              )}
+              <div className="flex flex-wrap items-center gap-2 mt-1">
+                {safeWhatsappUrl && (
+                  <a
+                    href={safeWhatsappUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-[#261A12] font-medium transition-colors"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 text-[#261A12]" />
+                    Tanya via WhatsApp
+                  </a>
+                )}
+                {safeInstagramUrl && (
+                  <a
+                    href={safeInstagramUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-[#261A12] font-medium transition-colors"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="w-3.5 h-3.5 text-[#261A12]"
+                      aria-hidden="true"
+                    >
+                      <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                      <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                    </svg>
+                    Instagram
+                  </a>
+                )}
+              </div>
             </div>
           </div>
         </div>

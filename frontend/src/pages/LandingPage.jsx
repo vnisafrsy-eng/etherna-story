@@ -1,6 +1,15 @@
-import { Check, ArrowRight, ChevronDown, X } from 'lucide-react';
+import { Check, ArrowRight, ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { useBooking } from '../context/BookingContext';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 const FAQ_ITEMS = [
   {
@@ -99,7 +108,7 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#261A12]/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-3 sm:p-4">
-                    <span className="text-[10px] uppercase tracking-wider text-[#F5ECE1]/90 font-semibold">
+                    <span className="text-[10px] uppercase tracking-wider text-[#EFE6DA]/90 font-semibold">
                       {item.category || 'Wisuda'}
                     </span>
                     <p className="font-serif text-xs sm:text-sm font-bold text-[#FFFFFF] line-clamp-1">
@@ -116,7 +125,7 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
               <button
                 type="button"
                 onClick={() => setShowAllPortfolio((prev) => !prev)}
-                className="text-xs font-semibold text-[#4A3222] hover:text-[#261A12] underline underline-offset-4"
+                className="text-xs font-semibold text-[#261A12] hover:text-[#261A12] underline underline-offset-4"
               >
                 {showAllPortfolio
                   ? 'Tampilkan Lebih Sedikit'
@@ -145,20 +154,23 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
 
           {/* Primary CTA */}
           <div className="flex flex-wrap items-center gap-4">
-            <button
+            <Button
               type="button"
+              size="lg"
               onClick={onGoToBooking}
-              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold transition-colors"
+              className="px-7 py-6 rounded-full bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold"
             >
               Lihat Jadwal Kosong
               <ArrowRight className="w-4 h-4" />
-            </button>
-            <a
-              href="#paket-foto"
-              className="inline-flex items-center justify-center px-6 py-3.5 rounded-full bg-transparent hover:bg-[#EFE6DA] text-[#261A12] border border-[#D4BEAA] text-sm font-medium transition-colors"
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="lg"
+              className="px-6 py-6 rounded-full bg-transparent hover:bg-[#EFE6DA] text-[#261A12] border-[#D4BEAA] text-sm font-medium"
             >
-              Lihat Pilihan Paket
-            </a>
+              <a href="#paket-foto">Lihat Pilihan Paket</a>
+            </Button>
           </div>
 
           {/* 3 Langkah Minimalis Editorial (Tanpa Kotak) */}
@@ -206,7 +218,7 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
               <span>
                 {sitePhotos?.heroCaption || 'Etherna Story Studio • Senopati & Area Kampus'}
               </span>
-              <span className="font-semibold text-[#7C501B]">Mulai Rp 120rb/org</span>
+              <span className="font-semibold text-[#261A12]">Mulai Rp 120rb/org</span>
             </div>
           </div>
         </div>
@@ -231,10 +243,11 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
               pkg.id === 'grup-wisuda' ||
               pkg.id === 'grup-sidang';
             return (
-              <div
+              <Card
                 key={pkg.id}
-                className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 flex flex-col justify-between space-y-6"
+                className="bg-[#FFFFFF] border-[#E4D7C8] rounded-xl shadow-none py-0"
               >
+                <CardContent className="p-6 flex flex-col justify-between h-full space-y-6">
                 <div className="space-y-4">
                   <div className="overflow-hidden rounded-lg border border-[#E4D7C8] bg-[#EFE6DA]">
                     <img
@@ -255,15 +268,16 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
 
                   <div className="flex items-start justify-between gap-3">
                     <div className="space-y-1">
-                      <span
-                        className={`inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-md ${
+                      <Badge
+                        variant="outline"
+                        className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-md ${
                           isPrimaryBadge
-                            ? 'bg-[#F5ECE1] text-[#7C501B] border border-[#D4BEAA]'
-                            : 'bg-[#FAF6F0] text-[#6E5A4C] border border-[#E4D7C8]'
+                            ? 'bg-[#EFE6DA] text-[#261A12] border-[#D4BEAA]'
+                            : 'bg-[#FAF6F0] text-[#6E5A4C] border-[#E4D7C8]'
                         }`}
                       >
                         {pkg.badge}
-                      </span>
+                      </Badge>
                       <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#261A12] pt-1">
                         {pkg.name}
                       </h3>
@@ -291,29 +305,30 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
                         key={i}
                         className="flex items-start gap-2.5 text-sm text-[#261A12]"
                       >
-                        <Check className="w-4 h-4 text-[#4A3222] shrink-0 mt-0.5" />
+                        <Check className="w-4 h-4 text-[#261A12] shrink-0 mt-0.5" />
                         <span>{facility}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
-                <button
+                <Button
                   type="button"
                   onClick={() => onSelectPackage(pkg.id)}
-                  className="w-full py-3 px-4 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+                  className="w-full h-11 rounded-lg bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-sm font-semibold"
                 >
                   Pilih {pkg.name.split(' (')[0]}
                   <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
+                </Button>
+                </CardContent>
+              </Card>
             );
           })}
         </div>
       </section>
 
       {/* 3. PERTANYAAN YANG SERING DITANYAKAN */}
-      <section className="space-y-6 pt-6 border-t border-[#E4D7C8]">
+      <section id="faq" className="space-y-6 pt-6 border-t border-[#E4D7C8]">
         <div className="max-w-2xl space-y-1.5">
           <h2 className="font-serif text-2xl font-bold text-[#261A12]">
             Hal yang Sering Ditanyakan
@@ -353,49 +368,35 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
         </div>
       </section>
 
-      {/* MODAL PRATINJAU FOTO PORTOFOLIO */}
-      {previewPhoto && (
-        <div
-          className="fixed inset-0 z-50 bg-[#261A12]/70 flex items-center justify-center p-4"
-          onClick={() => setPreviewPhoto(null)}
-        >
-          <div
-            className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg max-w-2xl w-full overflow-hidden shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E4D7C8]">
-              <div className="space-y-0.5 pr-4">
+      {/* MODAL PRATINJAU FOTO PORTOFOLIO (shadcn Dialog) */}
+      <Dialog open={Boolean(previewPhoto)} onOpenChange={(open) => !open && setPreviewPhoto(null)}>
+        <DialogContent className="bg-[#FFFFFF] border-[#E4D7C8] max-w-2xl p-0 overflow-hidden gap-0">
+          {previewPhoto && (
+            <>
+              <DialogHeader className="px-5 py-4 border-b border-[#E4D7C8] text-left">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9E692B]">
                   {previewPhoto.category || 'Wisuda'}
                 </span>
-                <h3 className="font-serif text-lg font-bold text-[#261A12]">
+                <DialogTitle className="font-serif text-lg font-bold text-[#261A12]">
                   {previewPhoto.title}
-                </h3>
+                </DialogTitle>
+              </DialogHeader>
+              <div className="bg-[#FAF6F0] max-h-[70vh] overflow-hidden flex items-center justify-center">
+                <img
+                  src={previewPhoto.image}
+                  alt={previewPhoto.title}
+                  className="w-full max-h-[70vh] object-contain"
+                />
               </div>
-              <button
-                type="button"
-                onClick={() => setPreviewPhoto(null)}
-                aria-label="Tutup pratinjau"
-                className="p-1.5 rounded-lg text-[#6E5A4C] hover:text-[#261A12] hover:bg-[#FAF6F0]"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="bg-[#FAF6F0] max-h-[70vh] overflow-hidden flex items-center justify-center">
-              <img
-                src={previewPhoto.image}
-                alt={previewPhoto.title}
-                className="w-full max-h-[70vh] object-contain"
-              />
-            </div>
-            {previewPhoto.caption && (
-              <div className="px-5 py-3.5 border-t border-[#E4D7C8] text-xs sm:text-sm text-[#6E5A4C]">
-                {previewPhoto.caption}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+              {previewPhoto.caption && (
+                <div className="px-5 py-3.5 border-t border-[#E4D7C8] text-xs sm:text-sm text-[#6E5A4C]">
+                  {previewPhoto.caption}
+                </div>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

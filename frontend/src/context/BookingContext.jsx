@@ -49,8 +49,7 @@ const DEFAULT_PACKAGES = [
       'Foto wisuda bareng sahabat atau satu jurusan (hitung per orang per jam).',
     facilities: [
       '1–5 orang: Rp 150.000 / orang / jam',
-      '6–8 orang: Rp 120.000 / orang / jam',
-      '9–12 orang: Rp 120.000 / orang / jam',
+      '6–12 orang: Rp 120.000 / orang / jam',
       'Include: File edit pilihan terbaik',
       'Include: Kolase feed IG siap unggah',
     ],
@@ -67,8 +66,7 @@ const DEFAULT_PACKAGES = [
       'Rayakan momen kelulusan sidang bersama teman sekelompok (hitung per orang per jam).',
     facilities: [
       '1–5 orang: Rp 150.000 / orang / jam',
-      '6–8 orang: Rp 120.000 / orang / jam',
-      '9–12 orang: Rp 120.000 / orang / jam',
+      '6–12 orang: Rp 120.000 / orang / jam',
       'Include: File edit pilihan terbaik',
       'Include: Kolase feed IG siap unggah',
     ],
@@ -87,6 +85,7 @@ const DEFAULT_SITE_PHOTOS = {
   scheduleNote:
     'Tersedia 16 pilihan jam foto per hari. Kamu bisa pesan 1 jam atau gabungkan beberapa jam sekaligus.',
   whatsappUrl: 'https://wa.me',
+  instagramUrl: 'https://instagram.com',
   footerNote: 'Paket Sendiri & Grup • Tanpa biaya tambahan tersembunyi',
 };
 
@@ -122,6 +121,8 @@ export function BookingProvider({ children }) {
   const [packages, setPackages] = useState(DEFAULT_PACKAGES);
   const [sitePhotos, setSitePhotos] = useState(DEFAULT_SITE_PHOTOS);
   const [portfolio, setPortfolio] = useState(DEFAULT_PORTFOLIO);
+  const [photographers, setPhotographers] = useState([]);
+  const [fgUnavailableByPhotographer, setFgUnavailableByPhotographer] = useState({});
   const [orders, setOrders] = useState([]);
   const [blockedSlotsByDate, setBlockedSlotsByDate] = useState({});
   const [occupiedSlotsByDate, setOccupiedSlotsByDate] = useState({});
@@ -157,6 +158,8 @@ export function BookingProvider({ children }) {
       setBlockedSlotsByDate(data.blockedSlotsByDate || {});
       setOccupiedSlotsByDate(data.occupiedSlotsByDate || {});
       setOrders(Array.isArray(data.orders) ? data.orders : []);
+      setPhotographers(Array.isArray(data.photographers) ? data.photographers : []);
+      setFgUnavailableByPhotographer(data.fgUnavailableByPhotographer || {});
       setSyncError('');
     } catch (error) {
       setSyncError(error?.message || 'Gagal menyinkronkan data dengan server.');
@@ -191,6 +194,8 @@ export function BookingProvider({ children }) {
         setBlockedSlotsByDate(data.blockedSlotsByDate || {});
         setOccupiedSlotsByDate(data.occupiedSlotsByDate || {});
         setOrders(Array.isArray(data.orders) ? data.orders : []);
+        setPhotographers(Array.isArray(data.photographers) ? data.photographers : []);
+        setFgUnavailableByPhotographer(data.fgUnavailableByPhotographer || {});
         setSyncError('');
       })
       .catch((error) => {
@@ -309,6 +314,18 @@ export function BookingProvider({ children }) {
     return res.order;
   };
 
+  const assignOrderPhotographer = async (orderId, photographerId) => {
+    const res = await apiRequest(
+      `/orders/${encodeURIComponent(orderId)}/assign-photographer`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ photographerId: photographerId || null }),
+      }
+    );
+    await refreshStudioData();
+    return res.order;
+  };
+
   const toggleBlockedSlot = async (dateStr, slotId) => {
     const res = await apiRequest('/slots/toggle', {
       method: 'POST',
@@ -325,6 +342,24 @@ export function BookingProvider({ children }) {
     });
     await refreshStudioData();
   };
+
+  const toggleMyUnavailableSlot = async (dateStr, slotId) => {
+    const res = await apiRequest('/photographers/me/unavailable/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ dateStr, slotId }),
+    });
+    if (res.fgUnavailableByPhotographer) {
+      setFgUnavailableByPhotographer(res.fgUnavailableByPhotographer);
+    }
+    await refreshStudioData();
+  };
+
+  const fetchPhotographerMonthlyStats = useCallback(async (month) => {
+    const res = await apiRequest(
+      `/photographers/monthly-stats?month=${encodeURIComponent(month)}`
+    );
+    return Array.isArray(res.stats) ? res.stats : [];
+  }, []);
 
   const updatePackage = async (packageId, patch) => {
     await apiRequest(`/packages/${encodeURIComponent(packageId)}`, {
@@ -411,6 +446,8 @@ export function BookingProvider({ children }) {
         occupiedSlotsByDate,
         sitePhotos,
         portfolio,
+        photographers,
+        fgUnavailableByPhotographer,
         midtransConfig,
         syncError,
         refreshStudioData,
@@ -422,8 +459,11 @@ export function BookingProvider({ children }) {
         cancelOrder,
         updateOrderDriveLink,
         markOrderCompleted,
+        assignOrderPhotographer,
         toggleBlockedSlot,
         openScheduleRange,
+        toggleMyUnavailableSlot,
+        fetchPhotographerMonthlyStats,
         updatePackage,
         updatePackagePrice,
         updatePackageImage,

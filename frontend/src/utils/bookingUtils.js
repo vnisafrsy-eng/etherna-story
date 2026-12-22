@@ -55,9 +55,28 @@ export function formatShortIndonesianDate(dateStr) {
 
 export function formatSlotRange(slotIds) {
   if (!slotIds || slotIds.length === 0) return 'Belum memilih jam';
-  const sorted = [...slotIds].sort((a, b) => a - b);
-  return sorted
-    .map((id) => TIME_SLOTS.find((s) => s.id === id)?.label)
-    .filter(Boolean)
+  const sorted = [...new Set(slotIds.map(Number))]
+    .filter((id) => Number.isInteger(id) && id >= 1 && id <= 16)
+    .sort((a, b) => a - b);
+  if (sorted.length === 0) return 'Belum memilih jam';
+
+  const ranges = [];
+  let startId = sorted[0];
+  let endId = sorted[0];
+
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (sorted[i] === endId + 1) {
+      endId = sorted[i];
+    } else {
+      ranges.push([startId, endId]);
+      startId = sorted[i];
+      endId = sorted[i];
+    }
+  }
+  ranges.push([startId, endId]);
+
+  const pad = (h) => String(h).padStart(2, '0');
+  return ranges
+    .map(([s, e]) => `${pad(7 + s)}.00 - ${pad(8 + e)}.00`)
     .join(', ');
 }
