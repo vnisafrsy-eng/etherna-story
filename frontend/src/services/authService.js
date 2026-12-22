@@ -44,8 +44,12 @@ export function clearAuthStorage() {
 
 export function getStoredSession() {
   try {
-    const token = localStorage.getItem(TOKEN_KEY);
-    const rawUser = localStorage.getItem(USER_KEY);
+    // Bersihkan sisa sesi localStorage lama agar membuka tab/browser baru selalu mulai di LandingPage (belum login)
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+
+    const token = sessionStorage.getItem(TOKEN_KEY);
+    const rawUser = sessionStorage.getItem(USER_KEY);
     if (!token || !rawUser) {
       return { user: null, token: null };
     }
@@ -63,14 +67,14 @@ export function getStoredSession() {
 
 function saveSession(token, user) {
   const safeUser = sanitizeUser(user);
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(USER_KEY, JSON.stringify(safeUser));
+  sessionStorage.setItem(TOKEN_KEY, token);
+  sessionStorage.setItem(USER_KEY, JSON.stringify(safeUser));
   return safeUser;
 }
 
 export async function fetchCurrentUser() {
   const res = await apiRequest('/auth/me');
-  const token = localStorage.getItem(TOKEN_KEY);
+  const token = sessionStorage.getItem(TOKEN_KEY);
   const safeUser = saveSession(token, res.user);
   return safeUser;
 }
@@ -109,7 +113,7 @@ export async function updateUserProfile({ name, email, phone, avatar }) {
     method: 'PUT',
     body: JSON.stringify({ name, email, phone, avatar }),
   });
-  const token = localStorage.getItem(TOKEN_KEY);
+  const token = sessionStorage.getItem(TOKEN_KEY);
   const safeUser = saveSession(token, res.user);
   return { user: safeUser };
 }

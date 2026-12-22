@@ -4,7 +4,7 @@ export const API_BASE_URL =
 const TOKEN_KEY = 'etherna_auth_token';
 
 export async function apiRequest(path, options = {}) {
-  const token = localStorage.getItem(TOKEN_KEY);
+  const token = sessionStorage.getItem(TOKEN_KEY);
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers || {}),
