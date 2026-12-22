@@ -27,7 +27,7 @@ export default function Footer({ onNavigate = () => {} }) {
 
   return (
     <footer id="kontak" className="bg-[#FFFFFF] border-t border-[#E4D7C8] text-[#6E5A4C] pt-12 pb-8 mt-16 text-sm no-print">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 space-y-10">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {/* Info Brand */}
           <div className="space-y-3">

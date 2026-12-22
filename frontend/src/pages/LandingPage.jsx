@@ -201,7 +201,7 @@ export default function LandingPage({ onSelectPackage, onGoToBooking }) {
 
         {/* Kolom Kanan: Potret Editorial Berbingkai Lengkungan */}
         <div className="lg:col-span-5">
-          <div className="relative max-w-md mx-auto lg:ml-auto">
+          <div className="relative max-w-lg mx-auto lg:ml-auto">
             <div className="overflow-hidden rounded-t-[180px] rounded-b-xl bg-[#EFE6DA] border border-[#E4D7C8]">
               <img
                 src={sitePhotos?.heroImage || '/images/hero-graduation.jpg'}

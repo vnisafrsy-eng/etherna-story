@@ -74,7 +74,7 @@ export default function Navbar({
 
   return (
     <header className="bg-[#FFFFFF] border-b border-[#E4D7C8] sticky top-0 z-40 no-print">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-4">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 h-18 flex items-center justify-between gap-4">
         {/* Brand Logo */}
         <button
           type="button"

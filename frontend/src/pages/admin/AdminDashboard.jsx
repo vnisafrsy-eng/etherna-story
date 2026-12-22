@@ -869,7 +869,7 @@ export default function AdminDashboard({
         </header>
 
         {/* Konten Halaman */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-10 max-w-6xl w-full min-w-0 space-y-6 sm:space-y-8">
+        <main className="flex-1 p-4 sm:p-6 lg:p-10 w-full min-w-0 space-y-6 sm:space-y-8">
           {activeMenu === 'profil' && (
             <Profile
               key={user?.id || 'studio-profile'}

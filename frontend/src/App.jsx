@@ -209,7 +209,7 @@ function AppShell() {
         onOpenAuth={handleOpenAuth}
       />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 pt-6 sm:pt-8">
         {effectivePage === 'katalog' && (
           <LandingPage
             onSelectPackage={handleSelectPackageFromLanding}
