@@ -109,10 +109,9 @@ export default function AdminDashboard({
   const [heroImageDraft, setHeroImageDraft] = useState(null);
   const [heroCaptionDraft, setHeroCaptionDraft] = useState(null);
   const [footerDraft, setFooterDraft] = useState({});
-  const [packageImageDrafts, setPackageImageDrafts] = useState({});
   const [photoSavedKey, setPhotoSavedKey] = useState('');
   const [photoError, setPhotoError] = useState('');
-  const [galleryTarget, setGalleryTarget] = useState(null); // null | { type: 'package', id } | { type: 'hero' } | { type: 'portfolio' }
+  const [galleryTarget, setGalleryTarget] = useState(null); // null | { type: 'hero' } | { type: 'portfolio' }
 
   // Tampilan 4B: Portofolio Foto (Admin & Fotografer)
   const [editingPfId, setEditingPfId] = useState(null);
@@ -458,15 +457,14 @@ export default function AdminDashboard({
     setPhotoError('');
     const rawPrice = priceDrafts[pkg.id] ?? pkg.pricePerHour;
     const numericPrice = Math.max(0, Number(rawPrice) || 0);
-    const nextImg = packageImageDrafts[pkg.id] ?? pkg.image;
     try {
-      await updatePackage(pkg.id, { pricePerHour: numericPrice, image: nextImg });
+      await updatePackage(pkg.id, { pricePerHour: numericPrice });
       setPhotoSavedKey(pkg.id);
       setTimeout(() => setPhotoSavedKey(''), 2200);
     } catch (err) {
       setPhotoError(
         err?.message ||
-          'Gagal menyimpan perubahan paket. Coba gambar lebih kecil atau link URL yang valid.'
+          'Gagal menyimpan perubahan tarif paket.'
       );
     }
   };
@@ -519,18 +517,6 @@ export default function AdminDashboard({
     }
   };
 
-  const handlePackageFileSelect = async (packageId, e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setPhotoError('');
-    try {
-      const dataUrl = await compressImageFileToDataUrl(file);
-      setPackageImageDrafts((prev) => ({ ...prev, [packageId]: dataUrl }));
-    } catch (err) {
-      setPhotoError(err?.message || 'Gagal memuat foto paket.');
-    }
-  };
-
   const handleSaveHeroPhoto = async () => {
     setPhotoError('');
     const nextHeroImg =
@@ -559,7 +545,6 @@ export default function AdminDashboard({
       setHeroImageDraft(null);
       setHeroCaptionDraft(null);
       setFooterDraft({});
-      setPackageImageDrafts({});
       setPhotoSavedKey('reset');
       setTimeout(() => setPhotoSavedKey(''), 2200);
     } catch (err) {
@@ -641,9 +626,7 @@ export default function AdminDashboard({
 
   const handlePickFromGallery = (item) => {
     if (!galleryTarget) return;
-    if (galleryTarget.type === 'package') {
-      setPackageImageDrafts((prev) => ({ ...prev, [galleryTarget.id]: item.image }));
-    } else if (galleryTarget.type === 'hero') {
+    if (galleryTarget.type === 'hero') {
       setHeroImageDraft(item.image);
     } else if (galleryTarget.type === 'portfolio') {
       setPfImage(item.image);
@@ -1897,14 +1880,13 @@ export default function AdminDashboard({
                   </div>
                 )}
 
-                {/* 2 Kartu Paket Terpadu (Foto + Tarif) */}
+                {/* Kartu Pengaturan Tarif Paket (Tanpa Foto) */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {packages.map((pkg) => {
                     const currentPrice =
                       priceDrafts[pkg.id] !== undefined
                         ? priceDrafts[pkg.id]
                         : pkg.pricePerHour;
-                    const previewSrc = packageImageDrafts[pkg.id] ?? pkg.image;
 
                     return (
                       <div
@@ -1912,73 +1894,13 @@ export default function AdminDashboard({
                         className="bg-[#FFFFFF] border border-[#E4D7C8] rounded-lg p-6 space-y-4 flex flex-col justify-between"
                       >
                         <div className="space-y-4">
-                          <div className="overflow-hidden rounded-lg border border-[#E4D7C8] bg-[#EFE6DA]">
-                            <img
-                              src={previewSrc}
-                              alt={pkg.name}
-                              onError={(e) => {
-                                const fallback =
-                                  pkg.id === 'sidang'
-                                    ? '/images/paket-sidang.jpg'
-                                    : '/images/paket-wisuda.jpg';
-                                if (!e.currentTarget.src.endsWith(fallback)) {
-                                  e.currentTarget.src = fallback;
-                                }
-                              }}
-                              className="w-full aspect-[16/10] object-cover"
-                            />
-                          </div>
-
-                          <div className="space-y-1">
+                          <div className="space-y-1 pb-3 border-b border-[#E4D7C8]">
                             <h2 className="font-serif text-xl font-bold text-[#261A12]">
-                              {pkg.name.split(' (')[0]}
+                              {pkg.name}
                             </h2>
                             <p className="text-xs text-[#6E5A4C] leading-relaxed">
                               {pkg.shortDesc}
                             </p>
-                          </div>
-
-                          {/* Ubah Foto Paket */}
-                          <div className="space-y-2 pt-2 border-t border-[#E4D7C8]">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-[#261A12]">
-                                Foto Kartu Paket
-                              </span>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => setGalleryTarget({ type: 'package', id: pkg.id })}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D4BEAA] bg-[#EFE6DA] hover:bg-[#E4D7C8] text-xs font-semibold text-[#261A12]"
-                                >
-                                  <Images className="w-3.5 h-3.5 text-[#261A12]" />
-                                  <span>Pilih dari Galeri</span>
-                                </button>
-                                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] hover:bg-[#EFE6DA] text-xs font-semibold text-[#261A12] cursor-pointer">
-                                  <Upload className="w-3.5 h-3.5 text-[#261A12]" />
-                                  <span>Pilih File Foto</span>
-                                  <input
-                                    type="file"
-                                    accept="image/*"
-                                    onChange={(e) => handlePackageFileSelect(pkg.id, e)}
-                                    className="sr-only"
-                                  />
-                                </label>
-                              </div>
-                            </div>
-                            <input
-                              id={`pkg-img-${pkg.id}`}
-                              type="text"
-                              aria-label={`Link foto ${pkg.name}`}
-                              value={previewSrc}
-                              onChange={(e) =>
-                                setPackageImageDrafts((prev) => ({
-                                  ...prev,
-                                  [pkg.id]: e.target.value,
-                                }))
-                              }
-                              placeholder="https://... atau /images/..."
-                              className="w-full rounded-lg border border-[#E4D7C8] bg-[#FAF6F0] focus:bg-[#FFFFFF] focus:border-[#4A3222] focus:outline-none px-3.5 py-2 text-xs sm:text-sm text-[#261A12]"
-                            />
                           </div>
 
                           {/* Ubah Harga Paket */}

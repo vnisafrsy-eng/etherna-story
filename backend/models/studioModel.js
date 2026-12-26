@@ -66,7 +66,7 @@ export const DEFAULT_PACKAGES = [
     shortDesc:
       'Dokumentasi momen selesai sidang skripsi untuk 1 orang (hanya mendapatkan hasil foto saja).',
     facilities: [
-      'Hanya mendapatkan hasil foto saja (tanpa file edit & tanpa kolase)',
+      'Mendapatkan hasil foto',
       'Semua file foto resolusi penuh dikirim lewat Google Drive',
       'Sesi foto di koridor, ruang tunggu, atau taman kampus',
     ],

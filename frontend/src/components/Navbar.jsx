@@ -39,13 +39,14 @@ export default function Navbar({
     String(user?.role || '').toLowerCase()
   );
 
-  const [activeSection, setActiveSection] = useState('portofolio');
+  const [activeSection, setActiveSection] = useState('hero');
 
   const navItems = [
-    { id: 'portofolio', label: 'Beranda' },
-    { id: 'paket-foto', label: 'Paket Foto' },
-    { id: 'faq', label: 'Tanya Jawab' },
-    { id: 'kontak', label: 'Kontak' },
+    { id: 'hero', label: 'HOME', page: 'katalog' },
+    { id: 'portofolio', label: 'PORTOFOLIO', page: 'portofolio' },
+    { id: 'pricelist', label: 'PRICELIST', page: 'pricelist' },
+    { id: 'faq', label: 'FAQ', page: 'faq' },
+    { id: 'kontak', label: 'KONTAK', page: 'kontak' },
   ];
 
   const handleSelectNav = (tabId) => {
@@ -65,6 +66,33 @@ export default function Navbar({
     }, 60);
   };
 
+  const handleNavClick = (item) => {
+    if (
+      item.page === 'pricelist' ||
+      item.page === 'kontak' ||
+      item.page === 'faq' ||
+      item.page === 'portofolio'
+    ) {
+      setActiveSection(item.page);
+      handleSelectNav(item.page);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    handleSelectSection(item.id);
+  };
+
+  const isNavItemActive = (item) => {
+    if (
+      item.page === 'pricelist' ||
+      item.page === 'kontak' ||
+      item.page === 'faq' ||
+      item.page === 'portofolio'
+    ) {
+      return activeTab === item.page;
+    }
+    return activeTab === 'katalog' && activeSection === item.id;
+  };
+
   const triggerLogout = () => {
     setDropdownOpen(false);
     setMobileMenuOpen(false);
@@ -72,58 +100,78 @@ export default function Navbar({
     setActiveTab('katalog');
   };
 
+  const leftNavItems = navItems.slice(0, 3);
+  const rightNavItems = navItems.slice(3);
+
+  const renderNavButton = (item) => {
+    const isActive = isNavItemActive(item);
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => handleNavClick(item)}
+        className={`py-2 whitespace-nowrap transition-colors ${
+          isActive
+            ? 'text-[#261A12] font-semibold border-b border-[#261A12]'
+            : 'text-[#6E5A4C] font-medium hover:text-[#261A12] border-b border-transparent'
+        }`}
+      >
+        {item.label}
+      </button>
+    );
+  };
+
   return (
-    <header className="bg-[#FFFFFF] border-b border-[#E4D7C8] sticky top-0 z-40 no-print">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 h-18 flex items-center justify-between gap-4">
-        {/* Brand Logo */}
+    <header className="bg-[#FFFFFF]/95 backdrop-blur-xs border-b border-[#E4D7C8] sticky top-0 z-40 no-print">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        {/* Left Section: Mobile Menu Toggle + Desktop Left Nav */}
+        <div className="flex items-center justify-start">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            className="md:hidden p-2 rounded-lg border border-[#E4D7C8] text-[#261A12] hover:bg-[#FAF6F0]"
+            aria-label="Buka menu navigasi"
+          >
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+
+          <nav className="hidden md:flex items-center space-x-4 lg:space-x-6 text-[10px] lg:text-[11px] tracking-[0.14em] lg:tracking-[0.18em] uppercase">
+            {leftNavItems.map(renderNavButton)}
+          </nav>
+        </div>
+
+        {/* Center Section: Brand Logo */}
         <button
           type="button"
-          onClick={() => handleSelectNav('katalog')}
-          className="text-left focus:outline-none group"
+          onClick={() => window.location.reload()}
+          className="text-center focus:outline-none group shrink-0 justify-self-center px-2 cursor-pointer"
         >
-          <span className="text-xl sm:text-2xl font-brand font-bold tracking-tight text-[#261A12] block leading-none">
+          <span className="text-lg sm:text-xl lg:text-2xl font-brand italic font-bold tracking-tight text-[#261A12] block leading-none">
             Etherna Story
           </span>
         </button>
 
-        {/* Navigation Links (Desktop - Fokus ke Landing Page Showcase) */}
-        <nav className="hidden md:flex items-center space-x-8 text-sm">
-          {navItems.map((item) => {
-            const isActive = activeTab === 'katalog' && activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelectSection(item.id)}
-                className={`py-2 transition-colors ${isActive
-                    ? 'text-[#261A12] font-bold border-b-2 border-[#4A3222]'
-                    : 'text-[#6E5A4C] font-medium hover:text-[#261A12] border-b-2 border-transparent'
-                  }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Right Section: Actions & Profile */}
-        <div className="flex items-center gap-2.5 sm:gap-3">
+        {/* Right Section: Desktop Right Nav + Actions & Profile */}
+        <div className="flex items-center justify-end gap-2.5 sm:gap-3">
+          <nav className="hidden md:flex items-center space-x-4 lg:space-x-6 mr-1 lg:mr-3 text-[10px] lg:text-[11px] tracking-[0.14em] lg:tracking-[0.18em] uppercase">
+            {rightNavItems.map(renderNavButton)}
+          </nav>
           {!user ? (
             <>
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => onOpenAuth('login')}
-                className="hidden sm:inline-flex border-[#E4D7C8] bg-[#FFFFFF] hover:bg-[#FAF6F0] text-[#261A12]"
+                className="hidden sm:inline-flex rounded-none border-[#D4BEAA] bg-transparent hover:bg-[#EFE6DA] text-[#261A12] text-[11px] font-semibold uppercase tracking-[0.14em] px-4 h-9"
               >
                 Masuk
               </Button>
               <Button
                 type="button"
                 onClick={() => handleSelectNav('pilih-jadwal')}
-                className="bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] font-semibold"
+                className="rounded-none bg-[#4A3222] hover:bg-[#362317] text-[#FFFFFF] text-[11px] font-semibold uppercase tracking-[0.14em] px-5 h-9"
               >
-                Pesan Sekarang
+                Booking
               </Button>
             </>
           ) : (
@@ -244,15 +292,6 @@ export default function Navbar({
             </>
           )}
 
-          {/* Mobile Menu Toggle */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="md:hidden p-2 rounded-lg border border-[#E4D7C8] text-[#261A12] hover:bg-[#FAF6F0]"
-            aria-label="Buka menu navigasi"
-          >
-            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
         </div>
       </div>
 
@@ -260,12 +299,12 @@ export default function Navbar({
       {mobileMenuOpen && (
         <div className="md:hidden bg-[#FFFFFF] border-t border-[#E4D7C8] px-4 py-3 space-y-1">
           {navItems.map((item) => {
-            const isActive = activeTab === 'katalog' && activeSection === item.id;
+            const isActive = isNavItemActive(item);
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => handleSelectSection(item.id)}
+                onClick={() => handleNavClick(item)}
                 className={`w-full text-left px-3 py-2.5 rounded-lg text-sm ${isActive
                     ? 'bg-[#FAF6F0] text-[#261A12] font-bold border-l-2 border-[#4A3222]'
                     : 'text-[#6E5A4C] font-medium hover:bg-[#FAF6F0]'

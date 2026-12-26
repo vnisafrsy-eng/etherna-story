@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
+import SuccessPopup from './components/SuccessPopup';
 import LandingPage from './pages/LandingPage';
+import PricelistPage from './pages/PricelistPage';
+import ContactPage from './pages/ContactPage';
+import FaqPage from './pages/FaqPage';
+import PortfolioPage from './pages/PortfolioPage';
 import PilihJadwal from './pages/pelanggan/PilihJadwal';
 import DashboardPelanggan from './pages/pelanggan/Dashboard';
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -40,7 +45,12 @@ function AppShell() {
   // Tentukan halaman efektif secara langsung sesuai status login & peran user
   const effectivePage = (() => {
     if (!user) {
-      return currentPage === 'login' ? 'login' : 'katalog';
+      if (currentPage === 'login') return 'login';
+      if (currentPage === 'pricelist') return 'pricelist';
+      if (currentPage === 'kontak') return 'kontak';
+      if (currentPage === 'faq') return 'faq';
+      if (currentPage === 'portofolio') return 'portofolio';
+      return 'katalog';
     }
     if (userIsAdmin) {
       return currentPage === 'profil' ? 'profil' : 'admin';
@@ -53,7 +63,15 @@ function AppShell() {
 
   // Fungsi navigasi terpusat dengan proteksi login & role
   const navigateTo = (targetPage) => {
-    if (!user && targetPage !== 'katalog' && targetPage !== 'login') {
+    if (
+      !user &&
+      targetPage !== 'katalog' &&
+      targetPage !== 'pricelist' &&
+      targetPage !== 'kontak' &&
+      targetPage !== 'faq' &&
+      targetPage !== 'portofolio' &&
+      targetPage !== 'login'
+    ) {
       setIntendedPage(targetPage);
       setAuthInitialMode('login');
       setAuthNotice(
@@ -212,10 +230,49 @@ function AppShell() {
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 pt-6 sm:pt-8">
         {effectivePage === 'katalog' && (
           <LandingPage
+            onGoToBooking={() => {
+              setSelectedPackageId('');
+              navigateTo('pilih-jadwal');
+            }}
+            onOpenPricelist={() => {
+              navigateTo('pricelist');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {effectivePage === 'pricelist' && (
+          <PricelistPage
             onSelectPackage={handleSelectPackageFromLanding}
             onGoToBooking={() => {
               setSelectedPackageId('');
               navigateTo('pilih-jadwal');
+            }}
+          />
+        )}
+
+        {effectivePage === 'kontak' && (
+          <ContactPage onNavigate={navigateTo} />
+        )}
+
+        {effectivePage === 'portofolio' && (
+          <PortfolioPage
+            onGoToBooking={() => {
+              setSelectedPackageId('');
+              navigateTo('pilih-jadwal');
+            }}
+          />
+        )}
+
+        {effectivePage === 'faq' && (
+          <FaqPage
+            onGoToBooking={() => {
+              setSelectedPackageId('');
+              navigateTo('pilih-jadwal');
+            }}
+            onOpenContact={() => {
+              navigateTo('kontak');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           />
         )}
@@ -262,6 +319,7 @@ export default function App() {
     <AuthProvider>
       <BookingProvider>
         <AppShell />
+        <SuccessPopup />
       </BookingProvider>
     </AuthProvider>
   );

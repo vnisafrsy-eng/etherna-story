@@ -12,6 +12,7 @@ import {
   updateRegisteredUserRole,
   updateUserProfile,
 } from '../services/authService';
+import { showSuccessPopup } from '../utils/successPopup';
 
 const AuthContext = createContext(null);
 
@@ -131,12 +132,14 @@ export function AuthProvider({ children }) {
     if (user && user.id === userId) {
       setUser((prev) => (prev ? { ...prev, role: newRole } : prev));
     }
+    showSuccessPopup('Peran akun berhasil diperbarui.');
     return nextUsers;
   };
 
   const deleteUser = async (userId) => {
     const nextUsers = await deleteRegisteredUser(userId);
     setTeamUsers(nextUsers);
+    showSuccessPopup('Akun berhasil dihapus.');
     return nextUsers;
   };
 
@@ -149,6 +152,7 @@ export function AuthProvider({ children }) {
     if (isAdminOnly(result.user.role)) {
       refreshUsersList();
     }
+    showSuccessPopup('Profil berhasil diperbarui.');
     return result.user;
   };
 
@@ -156,7 +160,9 @@ export function AuthProvider({ children }) {
     if (!user?.id) {
       throw new Error('Silakan masuk ke akun terlebih dahulu.');
     }
-    return changeUserPassword(passwordData);
+    const result = await changeUserPassword(passwordData);
+    showSuccessPopup('Kata sandi berhasil diperbarui.');
+    return result;
   };
 
   const logout = () => {

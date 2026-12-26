@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback } from 'rea
 import { HOURLY_RATE } from '../utils/bookingUtils';
 import { apiRequest } from '../services/api';
 import { useAuth } from './AuthContext';
+import { showSuccessPopup } from '../utils/successPopup';
 
 const DEFAULT_PACKAGES = [
   {
@@ -32,7 +33,7 @@ const DEFAULT_PACKAGES = [
     shortDesc:
       'Dokumentasi momen selesai sidang skripsi untuk 1 orang (hanya mendapatkan hasil foto saja).',
     facilities: [
-      'Hanya mendapatkan hasil foto saja (tanpa file edit & tanpa kolase)',
+      'Mendapatkan hasil foto',
       'Semua file foto resolusi penuh dikirim lewat Google Drive',
       'Sesi foto di koridor, ruang tunggu, atau taman kampus',
     ],
@@ -260,6 +261,7 @@ export function BookingProvider({ children }) {
       body: JSON.stringify({ packageId, dateStr, slotIds, notes, groupSize, variant }),
     });
     await refreshStudioData();
+    showSuccessPopup('Jadwal booking berhasil disimpan.');
     return res.order;
   };
 
@@ -269,6 +271,7 @@ export function BookingProvider({ children }) {
       body: JSON.stringify({ paymentMethod }),
     });
     await refreshStudioData();
+    showSuccessPopup('Pembayaran berhasil dikonfirmasi.');
     return res.order;
   };
 
@@ -285,6 +288,7 @@ export function BookingProvider({ children }) {
       { method: 'POST' }
     );
     await refreshStudioData();
+    showSuccessPopup('Status pembayaran berhasil diperbarui.');
     return res.order;
   };
 
@@ -293,6 +297,7 @@ export function BookingProvider({ children }) {
       method: 'POST',
     });
     await refreshStudioData();
+    showSuccessPopup('Pesanan berhasil dibatalkan.');
     return res.order;
   };
 
@@ -302,6 +307,7 @@ export function BookingProvider({ children }) {
       body: JSON.stringify({ driveLink }),
     });
     await refreshStudioData();
+    showSuccessPopup('Link Google Drive berhasil disimpan.');
     return res.order;
   };
 
@@ -311,6 +317,7 @@ export function BookingProvider({ children }) {
       body: JSON.stringify({ driveLink }),
     });
     await refreshStudioData();
+    showSuccessPopup('Sesi foto ditandai selesai.');
     return res.order;
   };
 
@@ -323,6 +330,7 @@ export function BookingProvider({ children }) {
       }
     );
     await refreshStudioData();
+    showSuccessPopup('Penugasan fotografer berhasil disimpan.');
     return res.order;
   };
 
@@ -333,6 +341,7 @@ export function BookingProvider({ children }) {
     });
     setBlockedSlotsByDate(res.blockedSlotsByDate || {});
     await refreshStudioData();
+    showSuccessPopup('Status jam studio berhasil diperbarui.');
   };
 
   const openScheduleRange = async (fromDateStr, toDateStr) => {
@@ -341,6 +350,7 @@ export function BookingProvider({ children }) {
       body: JSON.stringify({ fromDateStr, toDateStr }),
     });
     await refreshStudioData();
+    showSuccessPopup('Jadwal studio berhasil dibuka.');
   };
 
   const toggleMyUnavailableSlot = async (dateStr, slotId) => {
@@ -352,6 +362,7 @@ export function BookingProvider({ children }) {
       setFgUnavailableByPhotographer(res.fgUnavailableByPhotographer);
     }
     await refreshStudioData();
+    showSuccessPopup('Jadwal ketersediaan Anda berhasil diperbarui.');
   };
 
   const fetchPhotographerMonthlyStats = useCallback(async (month) => {
@@ -367,6 +378,7 @@ export function BookingProvider({ children }) {
       body: JSON.stringify(patch),
     });
     await refreshStudioData();
+    showSuccessPopup('Data paket berhasil disimpan.');
   };
 
   const updatePackagePrice = async (packageId, newPricePerHour) => {
@@ -391,6 +403,7 @@ export function BookingProvider({ children }) {
       setSitePhotos(res.sitePhotos);
     }
     await refreshStudioData();
+    showSuccessPopup('Pengaturan tampilan website berhasil disimpan.');
   };
 
   const resetSitePhotos = async () => {
@@ -400,6 +413,7 @@ export function BookingProvider({ children }) {
     if (res.sitePhotos) setSitePhotos(res.sitePhotos);
     if (Array.isArray(res.packages)) setPackages(res.packages);
     await refreshStudioData();
+    showSuccessPopup('Tampilan website berhasil dikembalikan ke awal.');
   };
 
   const addPortfolioItem = async ({ title, category, image, caption }) => {
@@ -411,6 +425,7 @@ export function BookingProvider({ children }) {
       setPortfolio(res.portfolio);
     }
     await refreshStudioData();
+    showSuccessPopup('Foto portofolio berhasil ditambahkan.');
     return res.portfolio;
   };
 
@@ -423,6 +438,7 @@ export function BookingProvider({ children }) {
       setPortfolio(res.portfolio);
     }
     await refreshStudioData();
+    showSuccessPopup('Foto portofolio berhasil diperbarui.');
     return res.portfolio;
   };
 
@@ -434,6 +450,7 @@ export function BookingProvider({ children }) {
       setPortfolio(res.portfolio);
     }
     await refreshStudioData();
+    showSuccessPopup('Foto portofolio berhasil dihapus.');
     return res.portfolio;
   };
 
